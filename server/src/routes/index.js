@@ -1,5 +1,5 @@
 import express from 'express';
-import { getHealth } from '../controllers/healthController.js';
+import { getHealth, getReadiness } from '../controllers/healthController.js';
 import ProductRoutesAdmin from "../routes/admin/product.routes.js"
 import ProductRoutesClient from "../routes/client/product.routes.js"
 import CartClient from "../routes/client/cart.routes.js"
@@ -14,6 +14,7 @@ const router = express.Router();
 
 // Kiểm tra trạng thái server
 router.get('/health', getHealth);
+router.get('/ready', getReadiness);
 
 // Routes admin
 router.use("/admin/auth",authAdminRoutes)

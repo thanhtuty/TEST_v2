@@ -34,3 +34,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+  docker-smoke:
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-only-secret-not-for-deployment
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build --wait
+      - name: Check frontend and database readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/api/ready && curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - if: always()
+        run: docker compose down -v

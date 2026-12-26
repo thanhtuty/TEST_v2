@@ -1,0 +1,31 @@
+# Staging only. Uses an isolated MongoDB database supplied through Render secrets.
+# Does not manage or replace the existing service named TEST_v2.
+services:
+  - type: web
+    name: modena-staging
+    runtime: docker
+    repo: https://github.com/thanhtuty/TEST_v2
+    branch: feature/monolith-completion
+    region: ohio
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: staging
+      - key: PORT
+        value: "10000"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: LOG_REQUESTS
+        value: "true"

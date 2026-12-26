@@ -21,6 +21,8 @@ app.use((req, res, next) => {
   });
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  if (process.env.APP_ENV === 'staging') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   next();
 });

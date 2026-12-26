@@ -23,6 +23,8 @@ Mở http://localhost:8080. Tài khoản quản trị demo: `admin@modena.local`
 
 Xem [hướng dẫn local](deploy/LOCAL.md), [vận hành và khôi phục](deploy/OPERATIONS.md), [hợp đồng dữ liệu/API](docs/data-api.md) và [bàn giao so với v1.0](docs/handover.md).
 
+Cấu hình Render và trạng thái hạ tầng được ghi tại [staging](deploy/STAGING.md). `render.staging.yaml` là Blueprint riêng, chưa áp dụng. Sau khi có URL staging, chạy `node server/scripts/smoke.js https://<staging-host>` để kiểm tra không ghi dữ liệu.
+
 ## Kiểm thử
 
 ```sh

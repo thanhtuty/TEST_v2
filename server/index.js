@@ -21,7 +21,8 @@ async function start() {
   });
 }
 
-start().catch((error) => {
+start().catch(async (error) => {
   console.error('Không thể khởi động server:', error.message);
+  await mongoose.disconnect();
   process.exitCode = 1;
 });

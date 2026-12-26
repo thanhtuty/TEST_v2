@@ -28,5 +28,5 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.index({ email: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
+userSchema.index({ email: 1 }, { name: 'email_unique_ci', unique: true, collation: { locale: 'en', strength: 2 } });
 export default mongoose.model('User', userSchema);

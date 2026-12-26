@@ -99,3 +99,19 @@ test('backup does not create source indexes or enforce new constraints on legacy
     assert.equal(await source.collection('users').countDocuments(), 2);
   } finally { await source.close(); }
 });
+
+test('new case-insensitive email index coexists with the legacy email_1 index', async () => {
+  const indexURI = new URL(uri); indexURI.pathname = '/legacy_email_index';
+  const connection = await mongoose.createConnection(indexURI.toString(), { autoIndex: false, autoCreate: false }).asPromise();
+  try {
+    await connection.db.createCollection('users');
+    await connection.collection('users').createIndex({ email: 1 }, { name: 'email_1', unique: true });
+    const model = connection.model('User', User.schema);
+    await model.createIndexes();
+    const indexes = await connection.collection('users').listIndexes().toArray();
+    assert.ok(indexes.some(i => i.name === 'email_1'));
+    assert.ok(indexes.some(i => i.name === 'email_unique_ci'));
+    await connection.collection('users').insertOne({ email: 'legacy@example.test' });
+    await assert.rejects(connection.collection('users').insertOne({ email: 'LEGACY@example.test' }), { code: 11000 });
+  } finally { await connection.close(); }
+});

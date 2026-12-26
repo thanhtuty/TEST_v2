@@ -7,11 +7,19 @@ import mailer from "../../config/mailer.js";
 export const registerCustomer = async (req, res) => {
   try {
     const { fullName, email, password, phone } = req.body;
+    if (
+      typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 100 ||
+      typeof email !== 'string' || email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+      typeof password !== 'string' || password.length < 8 || password.length > 128 ||
+      (phone !== undefined && (typeof phone !== 'string' || phone.length > 30))
+    ) {
+      return res.status(400).json({ message: 'Thông tin đăng ký không hợp lệ; mật khẩu cần từ 8 đến 128 ký tự.' });
+    }
     const passwordHash = await argon2.hash(password);
     const user = await User.create({
-      fullName,
-      email,
-      phone,
+      fullName: fullName.trim(),
+      email: email.trim(),
+      phone: phone?.trim(),
       passwordHash,
       role: "customer",
     });
@@ -32,7 +40,10 @@ export const registerCustomer = async (req, res) => {
 export const loginCustomer = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email }).select("+passwordHash");
+    if (typeof email !== 'string' || email.length > 254 || typeof password !== 'string' || password.length > 128) {
+      return res.status(400).json({ message: 'Email hoặc mật khẩu không hợp lệ' });
+    }
+    const user = await User.findOne({ email: email.trim() }).select("+passwordHash");
     if (!user || !user.passwordHash) {
       return res.status(401).json({ message: "Email or mk khong dung" });
     }

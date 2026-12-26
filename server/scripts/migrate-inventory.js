@@ -17,7 +17,7 @@ const snapshot = p => Object.fromEntries([...inventoryKeys, '__v'].filter(k => p
 
 try {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is required');
-  await connectDatabase({ quiet: true });
+  await connectDatabase({ quiet: true, readOnly: true });
   if (!apply && !args.includes('--plan') && !restore) {
     const products = await Product.collection.find({ $or: [{ variants: { $exists: false } }, { variants: { $size: 0 } }] }).toArray();
     console.log(JSON.stringify({ note: 'Allocate actual counted quantities; do not guess. Save as allocation plan.', products: products.map(p => ({ id: String(p._id), version: p.__v ?? 0, name: p.name, legacyStock: p.stock, sizes: p.sizes, colors: p.colors, variants: [] })) }, null, 2));

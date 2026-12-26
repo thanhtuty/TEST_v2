@@ -81,3 +81,21 @@ test('full backup restores into empty database and invalidates sessions/reset li
     await assert.rejects(run(process.execPath, ['scripts/database-backup.js', 'restore', file], { env }), /empty target/);
   } finally { await target.close(); }
 });
+
+test('backup does not create source indexes or enforce new constraints on legacy records', async () => {
+  const sourceURI = new URL(uri);
+  sourceURI.pathname = '/readonly_backup_source';
+  const source = await mongoose.createConnection(sourceURI.toString(), { autoIndex: false, autoCreate: false }).asPromise();
+  try {
+    const names = ['users', 'products', 'carts', 'orders', 'auth_sessions'];
+    for (const name of names) await source.db.createCollection(name);
+    await source.collection('users').insertMany([{ email: 'legacy@example.test' }, { email: 'legacy@example.test' }]);
+    const before = {};
+    for (const name of names) before[name] = await source.collection(name).listIndexes().toArray();
+    await run(process.execPath, ['scripts/database-backup.js', 'backup', path.join(dir, 'read-only-source.json')], {
+      env: { ...process.env, MONGODB_URI: sourceURI.toString() },
+    });
+    for (const name of names) assert.deepEqual(await source.collection(name).listIndexes().toArray(), before[name]);
+    assert.equal(await source.collection('users').countDocuments(), 2);
+  } finally { await source.close(); }
+});

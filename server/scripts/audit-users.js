@@ -4,7 +4,7 @@ import connectDatabase from '../src/config/database.js';
 
 try {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI required');
-  await connectDatabase({ quiet: true });
+  await connectDatabase({ quiet: true, readOnly: true });
   const users = await mongoose.connection.collection('users').find({}, { projection: { _id: 1, email: 1, role: 1 } }).toArray();
   const groups = new Map();
   const invalid = [];

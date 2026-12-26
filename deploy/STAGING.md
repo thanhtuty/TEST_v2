@@ -28,6 +28,8 @@ Nguồn đối chiếu nền tảng: [Blueprint](https://render.com/docs/bluepri
 
 ## Kiểm tra sau triển khai
 
+Đã bổ sung diễn tập nâng cấp trên bản sao dữ liệu bằng `npm run rehearse`: backup nguồn chỉ đọc, restore sang replica set localhost, kiểm tra smoke và luồng COD trên dữ liệu tổng hợp. Đã thực thi thành công với snapshot dữ liệu hiện có; danh sách sản phẩm thiếu biến thể và đơn cũ chưa giữ kho được ghi trong báo cáo riêng ngoài Git. Không áp dụng migration vào nguồn và chưa đổi nhánh deploy của hai dịch vụ đang chạy. Cần điền kế hoạch phân bổ/đối soát trước khi phát hành phiên bản có cơ chế kho mới.
+
 ```sh
 node server/scripts/smoke.js https://<staging-host>
 ```

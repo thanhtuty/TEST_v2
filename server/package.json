@@ -11,7 +11,8 @@
     "migrate": "node scripts/migrate-inventory.js",
     "demo": "node scripts/demo.js",
     "create-admin": "node scripts/create-admin.js",
-    "smoke": "node scripts/smoke.js"
+    "smoke": "node scripts/smoke.js",
+    "rehearse": "node scripts/rehearse-release.js --source-from-env"
   },
   "keywords": [],
   "author": "",

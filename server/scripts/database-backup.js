@@ -14,7 +14,7 @@ const models = [User, Product, Cart, Order, Session];
 const [mode, filename] = process.argv.slice(2);
 try {
   if (!process.env.MONGODB_URI || !filename || !['backup', 'restore'].includes(mode)) throw new Error('Usage: node scripts/database-backup.js backup|restore <file> with MONGODB_URI');
-  await connectDatabase({ quiet: true });
+  await connectDatabase({ quiet: true, readOnly: mode === 'backup' });
   if (mode === 'backup') {
     const session = await mongoose.startSession();
     let collections;

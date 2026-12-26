@@ -25,6 +25,10 @@ Database mới: đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12–128 ký tự) qua s
 
 ## Migration tồn kho v1.0
 
+Trước migration thật, có thể chạy `npm run rehearse` từ server với MONGODB_URI nguồn trong .env. Lệnh yêu cầu bản build client đã có. Nó backup nguồn ở chế độ chỉ đọc, khôi phục vào MongoDB replica set mới chỉ nghe trên loopback, kiểm tra số bản ghi, chạy smoke và tạo sản phẩm/tài khoản/đơn tổng hợp trên bản sao để kiểm thử đặt lại/hủy/hoàn kho/logout. Bản sao tạm bị hủy khi kết thúc; nguồn không được migration hoặc ghi thử. Backup, report và allocation-plan nằm trong server/backups/rehearsal-* đã gitignore; giữ riêng, không upload vào CI hoặc repository.
+
+Allocation-plan để variants trống có chủ ý: người vận hành phải bổ sung lượng thực tế theo màu/size. Report chỉ xác nhận diễn tập bản sao và chỉ ra việc cần đối soát; không phải chứng nhận production-ready. Lệnh sử dụng dev dependency mongodb-memory-server nên chạy ở máy kiểm thử, không chạy trong image production.
+
 1. Dừng writer và chặn checkout/admin trong maintenance window; dùng backup database đầy đủ trước.
 2. Từ `server`, chạy `node scripts/migrate-inventory.js` và lưu JSON UTF-8 thành `allocation-plan.json` ngoài Git. Report liệt kê sản phẩm chưa có variants và tồn tổng cũ.
 3. Kiểm đếm/đối soát thực tế và điền variants cho từng ID, giữ version. Tổng lượng phân bổ phải bằng legacyStock; không tự chia đều. Sản phẩm có tồn cũ không hợp lệ cần xử lý riêng có phê duyệt dữ liệu.

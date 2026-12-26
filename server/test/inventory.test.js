@@ -10,10 +10,11 @@ test('inventory rejects duplicate, fractional, negative and invalid variants', (
   }
 });
 
-test('variant stock is independent and legacy inventory is unavailable until allocated', () => {
+test('variant stock is independent and legacy products retain their original shared total', () => {
   const fields = inventoryFields([{ size: 'M', color: 'Black', stock: 2 }, { size: 'L', color: 'White', stock: 3 }]);
   assert.equal(fields.stock, 5);
   assert.equal(availableStock(fields, 'M', 'White'), 0);
   assert.equal(availableStock(fields, 'M', 'Black'), 2);
   assert.equal(availableStock({ stock: 99 }, 'M', 'Black'), 0);
+  assert.equal(availableStock({ stock: 99, sizes: ['M'], colors: ['Black'] }, 'M', 'Black'), 99);
 });

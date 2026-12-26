@@ -1,4 +1,5 @@
 import Product from '../../models/Product.js';
+import Order from '../../models/Order.js';
 import { BusinessError, inventoryFields, variantKey } from '../../services/inventory.js';
 
 const fail = (res, error) => res.status(error.status ?? (['ValidationError', 'CastError'].includes(error.name) ? 400 : error.name === 'VersionError' ? 409 : 500))
@@ -38,6 +39,11 @@ export const updateProduct = async (req, res) => {
     if (req.body.version !== (product.__v ?? 0)) throw new BusinessError(409, 'Sản phẩm vừa thay đổi. Vui lòng tải lại trước khi lưu.');
     const data = fields(req.body);
     if (req.body.variants !== undefined) {
+      if (!product.variants?.length) {
+        const sharedOrders = await Order.exists({ inventoryDeducted: true, status: { $in: ['pending', 'confirmed', 'shipping'] }, items: { $elemMatch: { productId: product._id, inventoryMode: 'shared' } } });
+        if (sharedOrders) throw new BusinessError(409, 'Cần xử lý các đơn đã trừ kho chung trước khi chuyển sang kho biến thể.');
+        if (!req.body.confirmAllocation) throw new BusinessError(400, 'Cần xác nhận phân bổ tồn kho trước khi chuyển sản phẩm cũ sang biến thể.');
+      }
       const inventory = inventoryFields(req.body.variants);
       const newKeys = new Set(inventory.variants.map(v => variantKey(v.size, v.color)));
       for (const v of product.variants ?? []) {

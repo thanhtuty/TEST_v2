@@ -157,11 +157,44 @@ test('admin updates reject stale inventory versions and removal of old variants'
   assert.equal((await update({ version: 1, variants: [{ size: 'M', color: 'Black', stock: 2 }, { size: 'L', color: 'Black', stock: 10 }] })).status, 200);
 });
 
-test('old product stock is never guessed across variants', async () => {
+test('legacy products retain shared stock and cancellation restores it without inventing variants', async () => {
   const a = await account();
   const p = await Product.create({ name: 'Legacy', price: 1, stock: 100, sizes: ['M'], colors: ['Black'], isActive: true });
   const cart = await cartFor(a.user, p);
-  assert.equal((await place(a, cart)).status, 409);
+  const placed = await place(a, cart);
+  assert.equal(placed.status, 201);
+  assert.equal(placed.body.order.items[0].inventoryMode, 'shared');
+  assert.equal((await Product.findById(p._id)).stock, 99);
+  assert.equal((await Product.findById(p._id)).variants, undefined);
+  assert.equal((await request(`/order/${placed.body.order._id}/cancel`, { token: a.token, method: 'PATCH', body: {} })).status, 200);
+  assert.equal((await Product.findById(p._id)).stock, 100);
+});
+
+test('legacy shared inventory cannot oversell across different sizes, and migration is blocked while reserved', async () => {
+  const a = await account(), b = await account(), admin = await account('admin');
+  const p = await Product.create({ name: 'Shared shirt', price: 100, stock: 1, sizes: ['M', 'L'], colors: ['Black'], isActive: true });
+  const first = await cartFor(a.user, p), second = await cartFor(b.user, p);
+  second.items[0].size = 'L'; await second.save();
+  const results = await Promise.all([place(a, first), place(b, second)]);
+  assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await Product.findById(p._id)).stock, 0);
+  const update = await request(`/admin/product/${p._id}`, { token: admin.token, method: 'PATCH', body: { version: 1, confirmAllocation: true, variants: [{ size: 'M', color: 'Black', stock: 0 }] } });
+  assert.equal(update.status, 409);
+  assert.equal((await Product.findById(p._id)).variants, undefined);
+});
+
+test('legacy cart adds up all sizes against the same stock pool', async () => {
+  const a = await account();
+  const p = await Product.create({ name: 'Shared cart shirt', price: 100, stock: 3, sizes: ['M', 'L'], colors: ['Black'], isActive: true });
+  const cart = await cartFor(a.user, p, 2);
+  const add = quantity => request(`/cart/${cart._id}/items`, { token: a.token, method: 'POST', body: { productId: String(p._id), size: 'L', color: 'Black', quantity } });
+  assert.equal((await add(2)).status, 409);
+  assert.equal((await add(1)).status, 200);
+  const summary = await request('/cart', { token: a.token });
+  assert.equal(summary.body.summary.totalQuantity, 3);
+  assert.equal(summary.body.summary.hasUnavailableItems, false);
+  await Product.updateOne({ _id: p._id }, { $set: { stock: 2 } });
+  assert.equal((await request('/cart', { token: a.token })).body.summary.hasUnavailableItems, true);
 });
 
 test('registration unique email ignores case and cannot escalate role', async () => {

@@ -10,6 +10,8 @@
 
 Đặt COD trừ lượng có thể bán ngay khi tạo đơn pending. Xác nhận/giao/hoàn tất không trừ lần nữa. Hủy hoàn lượng có thể bán đúng một lần. Hàng trả sau khi giao chưa có trong phạm vi này.
 
+Tương thích phát hành trực tiếp: sản phẩm cũ chưa có variants tiếp tục dùng stock chung qua các màu/size hiện có; không tự phân bổ. items.inventoryMode lưu shared hoặc variant để hoàn đúng kho. Giỏ cộng gộp qua mọi size/màu khi dùng kho chung. Chuyển sản phẩm từ kho chung sang biến thể cần confirmAllocation và không còn đơn đang giữ kho chung. Chi tiết tại deploy/PRODUCTION.md; quy tắc cũ coi sản phẩm thiếu variants là không bán được đã được thay bằng cơ chế tương thích này.
+
 ## Giao dịch và cạnh tranh
 
 MongoDB phải là replica set hoặc sharded cluster hỗ trợ transaction; startup từ chối standalone. Trong cùng transaction: kiểm tra chủ giỏ → đọc giá hiện tại → trừ kho với điều kiện `stock >= quantity` trên từng biến thể → lưu đơn → làm rỗng giỏ. Lỗi bất kỳ bước nào rollback toàn bộ. Driver retry các lỗi transaction tạm thời. Unique index và phiên bản giỏ bảo vệ cả cùng key và khác key khi đặt từ cùng giỏ.

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import Product from '../src/models/Product.js';
+import Order from '../src/models/Order.js';
 import { prepareAllocation } from '../src/services/migration.js';
 import connectDatabase from '../src/config/database.js';
 
@@ -54,6 +55,8 @@ try {
       for (const row of plan.products) {
         const product = await Product.collection.findOne({ _id: new mongoose.Types.ObjectId(row.id) });
         if (!product) throw new Error(`Product missing: ${row.id}`);
+        if (await Order.exists({ inventoryDeducted: true, status: { $in: ['pending', 'confirmed', 'shipping'] }, items: { $elemMatch: { productId: product._id, inventoryMode: 'shared' } } }))
+          throw new Error(`Resolve orders using shared inventory before allocation: ${row.id}`);
         rows.push({ id: row.id, before: snapshot(product), after: prepareAllocation(product, row) });
       }
       if (!apply) console.log(`Dry-run passed: ${rows.length} products. No database changes.`);

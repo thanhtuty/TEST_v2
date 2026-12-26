@@ -3,9 +3,12 @@ export class BusinessError extends Error {
 }
 
 export const variantKey = (size, color) => JSON.stringify([size, color]);
+export const hasVariantInventory = product => Boolean(product?.variants?.length);
+export const stockKey = (product, size, color) => String(product._id) + (hasVariantInventory(product) ? variantKey(size, color) : ':shared');
+export const sameStock = (product, a, b) => !hasVariantInventory(product) || (a.size === b.size && a.color === b.color);
 
 export function availableStock(product, size, color) {
-  if (!product?.variants?.length) return 0;
+  if (!hasVariantInventory(product)) return product?.sizes?.includes(size) && product?.colors?.includes(color) && Number.isSafeInteger(product.stock) ? product.stock : 0;
   return product.variants.find(v => v.size === size && v.color === color)?.stock ?? 0;
 }
 

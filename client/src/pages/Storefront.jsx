@@ -493,7 +493,8 @@ function ProductDetailContent({ id }) {
       setBusy(false);
     }
   }
-  const variantStock = product.variants?.find(v => v.size === size && v.color === color)?.stock ?? 0;
+  const sharedInventory = !product.variants?.length;
+  const variantStock = sharedInventory ? product.stock : product.variants.find(v => v.size === size && v.color === color)?.stock ?? 0;
   const available = Number.isSafeInteger(variantStock) && variantStock > 0;
   const canBuy = available && size && color && quantity <= variantStock && Number.isFinite(product.price);
   return (
@@ -534,7 +535,7 @@ function ProductDetailContent({ id }) {
           <p className="detail-price">{money(product.price)}</p>
           <p className={`stock-label ${available ? "" : "out"}`}>
             <i />
-            {available ? `Còn ${variantStock} sản phẩm cho lựa chọn này` : "Lựa chọn này hiện chưa có hàng"}
+            {available ? sharedInventory ? `Còn ${variantStock} sản phẩm (kho chung)` : `Còn ${variantStock} sản phẩm cho lựa chọn này` : "Lựa chọn này hiện chưa có hàng"}
           </p>
           <p className="product-description">
             {product.description ||

@@ -686,6 +686,8 @@ function AdminDashboard({ onLogout }) {
 }
 
 function ProductEditor({ product, onClose, onSaved }) {
+  const legacy = Boolean(product._id && !product.variants?.length);
+  const [allocate, setAllocate] = useState(!legacy);
   const [variants, setVariants] = useState(() => product.variants?.map(v => ({ ...v })) || [{ size: '', color: '', stock: 0 }]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -718,7 +720,7 @@ function ProductEditor({ product, onClose, onSaved }) {
       description: fields.get("description").trim(),
       category: fields.get("category").trim(),
       price: Number(fields.get("price")),
-      variants: variants.map(v => ({ size: v.size.trim(), color: v.color.trim(), stock: Number(v.stock) })),
+      ...(allocate ? { variants: variants.map(v => ({ size: v.size.trim(), color: v.color.trim(), stock: Number(v.stock) })), confirmAllocation: legacy } : {}),
       version: product.__v ?? 0,
       images,
       isActive: fields.get("isActive") === "on",
@@ -782,7 +784,11 @@ function ProductEditor({ product, onClose, onSaved }) {
             rows={3}
           />
         </label>
-        <fieldset className="form-stack">
+        {legacy && <label className="admin-check">
+          <input type="checkbox" checked={allocate} onChange={e => setAllocate(e.target.checked)} />
+          Chuyển kho chung ({product.stock ?? 0}) sang biến thể sau khi kiểm đếm. Cần xử lý các đơn đang giữ kho chung trước.
+        </label>}
+        {allocate && <fieldset className="form-stack">
           <legend>Biến thể và tồn kho</legend>
           <p className="muted">Nhập số lượng thực tế cho từng cặp màu/kích cỡ. Giữ biến thể cũ với tồn kho 0 khi ngừng bán.</p>
           {variants.map((variant, index) => (
@@ -806,7 +812,7 @@ function ProductEditor({ product, onClose, onSaved }) {
             </div>
           ))}
           <button type="button" className="text-button" onClick={() => setVariants([...variants, { size: '', color: '', stock: 0 }])}>Thêm biến thể</button>
-        </fieldset>
+        </fieldset>}
         <label>
           URL ảnh — mỗi dòng một URL
           <textarea

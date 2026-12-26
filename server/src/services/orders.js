@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import Product from '../models/Product.js';
 import Cart from '../models/Cart.js';
 import Order from '../models/Order.js';
-import { availableStock, BusinessError } from './inventory.js';
+import { availableStock, BusinessError, hasVariantInventory } from './inventory.js';
 
 export const transitions = { confirmed: ['pending'], shipping: ['confirmed'], completed: ['shipping'], cancelled: ['pending', 'confirmed'] };
 
@@ -50,12 +50,13 @@ export async function checkout(userId, body, key) {
         if (!product || product.isActive !== true || availableStock(product, item.size, item.color) < item.quantity)
           throw new BusinessError(409, 'Sản phẩm hoặc biến thể không còn đủ tồn kho.');
         if (!Number.isSafeInteger(product.price) || product.price < 0) throw new BusinessError(409, 'Giá sản phẩm không hợp lệ.');
+        const variant = hasVariantInventory(product);
         const updated = await Product.updateOne({ _id: product._id, isActive: true,
-          variants: { $elemMatch: { size: item.size, color: item.color, stock: { $gte: item.quantity } } },
+          ...(variant ? { variants: { $elemMatch: { size: item.size, color: item.color, stock: { $gte: item.quantity } } } } : { 'variants.0': { $exists: false } }),
           stock: { $gte: item.quantity },
-        }, { $inc: { 'variants.$.stock': -item.quantity, stock: -item.quantity, __v: 1 } }, { session });
+        }, { $inc: { ...(variant ? { 'variants.$.stock': -item.quantity } : {}), stock: -item.quantity, __v: 1 } }, { session });
         if (updated.modifiedCount !== 1) throw new BusinessError(409, 'Tồn kho vừa thay đổi, vui lòng thử lại.');
-        items.push({ productId: product._id, name: product.name, price: product.price, size: item.size, color: item.color, quantity: item.quantity });
+        items.push({ productId: product._id, name: product.name, price: product.price, size: item.size, color: item.color, quantity: item.quantity, inventoryMode: variant ? 'variant' : 'shared' });
         totalAmount += product.price * item.quantity;
       }
       if (!Number.isSafeInteger(totalAmount)) throw new BusinessError(409, 'Tổng tiền không hợp lệ.');
@@ -92,9 +93,10 @@ export async function transitionOrder(id, status, userId) {
       if (status !== 'cancelled' && !order.inventoryDeducted) throw new BusinessError(409, 'Đơn cũ chưa được đối soát và giữ kho. Cần xử lý trước khi xác nhận hoặc giao hàng.');
       if (status === 'cancelled' && order.inventoryDeducted) {
         for (const item of order.items) {
+          const shared = item.inventoryMode === 'shared';
           const result = await Product.updateOne({ _id: item.productId, stock: { $lte: Number.MAX_SAFE_INTEGER - item.quantity },
-            variants: { $elemMatch: { size: item.size, color: item.color, stock: { $lte: Number.MAX_SAFE_INTEGER - item.quantity } } },
-          }, { $inc: { 'variants.$.stock': item.quantity, stock: item.quantity, __v: 1 } }, { session });
+            ...(shared ? { 'variants.0': { $exists: false } } : { variants: { $elemMatch: { size: item.size, color: item.color, stock: { $lte: Number.MAX_SAFE_INTEGER - item.quantity } } } }),
+          }, { $inc: { ...(shared ? {} : { 'variants.$.stock': item.quantity }), stock: item.quantity, __v: 1 } }, { session });
           if (result.modifiedCount !== 1) throw new BusinessError(409, 'Không thể hoàn kho: cần khôi phục biến thể của sản phẩm.');
         }
         order.inventoryDeducted = false;

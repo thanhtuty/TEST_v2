@@ -18,6 +18,7 @@ const orderItemSchema = new mongoose.Schema(
     },
     size: String,
     color: String,
+    inventoryMode: { type: String, enum: ['shared', 'variant'] },
     quantity: {
       type: Number,
       required: true,

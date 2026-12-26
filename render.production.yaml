@@ -1,0 +1,45 @@
+# Adopt only the two existing services. Preserve their URLs and MongoDB secret.
+services:
+  - type: web
+    name: TEST_v2
+    runtime: node
+    repo: https://github.com/thanhtuty/TEST_v2
+    branch: feature/monolith-completion
+    rootDir: server
+    region: ohio
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    autoDeployTrigger: checksPass
+    healthCheckPath: /api/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: APP_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        value: https://test-v2-1-ipzx.onrender.com
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+  - type: web
+    name: TEST_v2-1
+    runtime: static
+    repo: https://github.com/thanhtuty/TEST_v2
+    branch: feature/monolith-completion
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeployTrigger: checksPass
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VITE_API_URL
+        value: https://test-v2-my30.onrender.com/api

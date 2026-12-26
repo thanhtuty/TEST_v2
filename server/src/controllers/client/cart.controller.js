@@ -1,4 +1,4 @@
-import { availableStock, variantKey } from '../../services/inventory.js';
+import { availableStock, stockKey, sameStock } from '../../services/inventory.js';
 import Cart from "../../models/Cart.js";
 import Product from "../../models/Product.js";
 
@@ -56,7 +56,7 @@ export const getCart = async (req, res) => {
     // 2. Cộng số lượng theo từng cặp màu/kích cỡ của sản phẩm.
     for (const item of cartData.items) {
       if (item.productId) {
-        const productId = variantKey(item.size, item.color) + item.productId._id.toString();
+        const productId = stockKey(item.productId, item.size, item.color);
         const currentQuantity = quantitiesByProduct.get(productId) ?? 0;
         quantitiesByProduct.set(productId, currentQuantity + item.quantity);
       }
@@ -81,7 +81,7 @@ export const getCart = async (req, res) => {
         item.unavailableReason = "Size hoặc màu không còn được bán";
       } else if (
         !Number.isSafeInteger(availableStock(product, item.size, item.color)) ||
-        availableStock(product, item.size, item.color) < quantitiesByProduct.get(variantKey(item.size, item.color) + product._id.toString())
+        availableStock(product, item.size, item.color) < quantitiesByProduct.get(stockKey(product, item.size, item.color))
       ) {
         item.unavailableReason = "Không đủ tồn kho";
       }
@@ -154,7 +154,7 @@ export const addCartItem = async (req, res) => {
     // 3. Kiểm tra tồn kho riêng của biến thể đã chọn.
     let quantityInCart = 0;
     for (const item of cart.items) {
-      if (item.productId.toString() === product._id.toString() && item.size === incomingItem.size && item.color === incomingItem.color) {
+      if (item.productId.toString() === product._id.toString() && sameStock(product, item, incomingItem)) {
         quantityInCart += item.quantity;
       }
     }
@@ -234,7 +234,7 @@ export const updateCartItem = async (req, res) => {
     // 3. Dòng đang sửa đã có số lượng mới, cộng cùng các dòng khác.
     let totalQuantity = 0;
     for (const cartItem of cart.items) {
-      if (cartItem.productId.toString() === product._id.toString() && cartItem.size === item.size && cartItem.color === item.color) {
+      if (cartItem.productId.toString() === product._id.toString() && sameStock(product, cartItem, item)) {
         totalQuantity += cartItem.quantity;
       }
     }

@@ -1,10 +1,19 @@
-import express from "express"
-import { addCartItem, createCart, deleteCartItem, getCart, updateCartItem } from "../../controllers/client/cart.controller.js";
-const router= express.Router();
-router.post("/", createCart)
-router.get("/:id", getCart)
+import express from "express";
+import {
+  createCart,
+  getCart,
+  addCartItem,
+  updateCartItem,
+  deleteCartItem,
+  clearCart,
+} from "../../controllers/client/cart.controller.js";
 
-router.post("/:id/items", addCartItem)
-router.patch("/:id/items/:itemId", updateCartItem)
-router.delete("/:id/items/:itemId", deleteCartItem)
+const router = express.Router();
+router.post("/", createCart);
+router.get("/", getCart);
+router.get("/:id", getCart);
+router.post("/:id/items", addCartItem);
+router.patch("/:id/items/:itemId", updateCartItem);
+router.delete("/:id/items/:itemId", deleteCartItem);
+router.delete("/:id/items", clearCart);
 export default router;

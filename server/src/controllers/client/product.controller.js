@@ -13,6 +13,9 @@ export const getProductClient = async(req,res)=>{
     try {
         const {id}=req.params;
         const product= await Product.findOne({ _id: id, isActive: true });
+        if (!product) {
+            return res.status(404).json({ message: "Không tìm thấy sản phẩm" });
+        }
         return res.status(200).json({message : "Lay chi tiet mot san pham thanh cong",product : product})
 
     } catch (error) {

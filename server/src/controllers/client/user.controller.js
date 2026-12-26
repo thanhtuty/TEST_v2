@@ -16,6 +16,10 @@ export const getProfile = async (req, res) => {
 export const updateProfile = async (req, res) => {
     try {
         const { fullName, phone } = req.body;
+        if ((fullName !== undefined && (typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 100)) ||
+            (phone !== undefined && (typeof phone !== 'string' || phone.length > 30))) {
+            return res.status(400).json({ message: 'Thông tin hồ sơ không hợp lệ.' });
+        }
         const updates = {};
         if (fullName != undefined) {
             updates.fullName = fullName;

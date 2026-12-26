@@ -1,3 +1,4 @@
+import { validateId } from '../../middleware/validateId.js';
 import express from "express";
 import {
   createCart,
@@ -9,6 +10,8 @@ import {
 } from "../../controllers/client/cart.controller.js";
 
 const router = express.Router();
+router.param('id', validateId);
+router.param('itemId', validateId);
 router.post("/", createCart);
 router.get("/", getCart);
 router.get("/:id", getCart);

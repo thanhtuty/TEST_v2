@@ -24,9 +24,9 @@ React/Vite gọi HTTP API của một ứng dụng Express; Express sử dụng 
 6. Kiểm thử triển khai và lập bảng so sánh với v1.0.
 
 ## Trạng thái
-- Đã tạo nhánh làm việc từ v1.0.
-- Chưa hoàn thành khảo sát, kiểm thử toàn hệ thống, migration, triển khai hay đánh giá bảo mật.
-- Việc chạy trên Internet cần lựa chọn môi trường, quyền truy cập và ngân sách; không giả định có tài nguyên trả phí.
+- Đã hoàn thiện tồn kho biến thể, transaction đặt/hủy COD, idempotency, session admin và đồng bộ UI; migration/backup có kiểm thử trên replica set tạm.
+- Kết quả và phạm vi chưa kiểm chứng được cập nhật tại [bàn giao](handover.md), [thiết kế dữ liệu/API](data-api.md) và [vận hành](../deploy/OPERATIONS.md).
+- Production, dữ liệu thật và SMTP còn phụ thuộc môi trường/quyền/ngân sách; không tự cấp phát tài nguyên trả phí hoặc coi test local là production-ready.
 
 ## Bàn giao và so sánh
 Ghi nhận commit, chức năng hoàn thiện, kết quả kiểm thử, thay đổi schema/API, hướng dẫn chạy/khôi phục và mọi hạn chế. So sánh mã nguồn với v1.0 bằng `git diff --stat 76082359f0a7a864609d2f13c93d202c4c6e261a HEAD`; không coi thống kê file là bằng chứng chức năng hoạt động.

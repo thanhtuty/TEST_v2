@@ -13,6 +13,7 @@ export async function api(
     signal,
     authToken = token,
     authScope = "customer",
+    idempotencyKey,
   } = {},
 ) {
   let response;
@@ -23,6 +24,7 @@ export async function api(
         ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
         : AbortSignal.timeout(20000),
       headers: {
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       },

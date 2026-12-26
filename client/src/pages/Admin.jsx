@@ -41,7 +41,9 @@ export default function Admin() {
   if (authenticated)
     return (
       <AdminDashboard
-        onLogout={() => {
+        onLogout={async () => {
+          try { await adminApi('/auth/logout', { method: 'POST', body: {} }); }
+          catch (err) { setError(err.message); return; }
           sessionStorage.removeItem("modena.adminToken");
           setAuthenticated(false);
           setError("");
@@ -163,7 +165,7 @@ function AdminDashboard({ onLogout }) {
     try {
       await adminApi(`/product/${deleting._id}`, { method: "DELETE" });
       setDeleting(null);
-      setNotice("Đã xóa sản phẩm.");
+      setNotice("Đã ẩn sản phẩm, giữ dữ liệu cho đơn hàng.");
       await load();
     } catch (err) {
       setError(err.message);
@@ -261,7 +263,7 @@ function AdminDashboard({ onLogout }) {
             Xem cửa hàng <Icon name="arrow" size={16} />
           </Link>
           <button onClick={onLogout}>
-            Đăng xuất trên thiết bị <Icon name="user" size={16} />
+            Đăng xuất <Icon name="user" size={16} />
           </button>
         </div>
       </aside>
@@ -485,7 +487,7 @@ function AdminDashboard({ onLogout }) {
                                 <button
                                   className="icon-button"
                                   onClick={() => setDeleting(product)}
-                                  aria-label={`Xóa ${product.name}`}
+                                  aria-label={`Ẩn ${product.name}`}
                                 >
                                   <Icon name="trash" size={17} />
                                 </button>
@@ -584,15 +586,14 @@ function AdminDashboard({ onLogout }) {
       )}
       {deleting && (
         <Modal
-          title="Xóa sản phẩm?"
+          title="Ẩn sản phẩm?"
           onClose={() => {
             if (!busy) setDeleting(null);
           }}
         >
           <p>
-            Bạn muốn xóa “{deleting.name}”? Thao tác này xóa sản phẩm khỏi dữ
-            liệu cửa hàng. Bạn có thể chọn Sửa và bỏ Đang bán để ẩn sản phẩm
-            thay thế.
+            Bạn muốn ẩn “{deleting.name}” khỏi cửa hàng? Dữ liệu sản phẩm được
+            giữ để xử lý đơn cũ. Có thể bật Đang bán trong màn hình Sửa để bán lại.
           </p>
           <div className="modal-actions">
             <button
@@ -603,7 +604,7 @@ function AdminDashboard({ onLogout }) {
               Giữ sản phẩm
             </button>
             <button className="button" disabled={busy} onClick={removeProduct}>
-              {busy ? "Đang xóa..." : "Xác nhận xóa"}
+              {busy ? "Đang ẩn..." : "Xác nhận ẩn"}
             </button>
           </div>
         </Modal>
@@ -685,6 +686,7 @@ function AdminDashboard({ onLogout }) {
 }
 
 function ProductEditor({ product, onClose, onSaved }) {
+  const [variants, setVariants] = useState(() => product.variants?.map(v => ({ ...v })) || [{ size: '', color: '', stock: 0 }]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function save(event) {
@@ -692,11 +694,6 @@ function ProductEditor({ product, onClose, onSaved }) {
     setBusy(true);
     setError("");
     const fields = new FormData(event.currentTarget);
-    const split = (value) =>
-      String(value || "")
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean);
     const images = String(fields.get("images") || "")
       .split(/\r?\n/)
       .map((item) => item.trim())
@@ -721,10 +718,9 @@ function ProductEditor({ product, onClose, onSaved }) {
       description: fields.get("description").trim(),
       category: fields.get("category").trim(),
       price: Number(fields.get("price")),
-      stock: Number(fields.get("stock")),
+      variants: variants.map(v => ({ size: v.size.trim(), color: v.color.trim(), stock: Number(v.stock) })),
+      version: product.__v ?? 0,
       images,
-      sizes: split(fields.get("sizes")),
-      colors: split(fields.get("colors")),
       isActive: fields.get("isActive") === "on",
     };
     try {
@@ -776,17 +772,7 @@ function ProductEditor({ product, onClose, onSaved }) {
               required
             />
           </label>
-          <label>
-            Tồn kho
-            <input
-              name="stock"
-              type="number"
-              min="0"
-              step="1"
-              defaultValue={product.stock ?? 0}
-              required
-            />
-          </label>
+
         </div>
         <label>
           Mô tả
@@ -796,22 +782,31 @@ function ProductEditor({ product, onClose, onSaved }) {
             rows={3}
           />
         </label>
-        <label>
-          Kích cỡ — phân cách bằng dấu phẩy
-          <input
-            name="sizes"
-            defaultValue={product.sizes?.join(", ") || ""}
-            placeholder="Nhập các kích cỡ của sản phẩm"
-          />
-        </label>
-        <label>
-          Màu sắc — phân cách bằng dấu phẩy
-          <input
-            name="colors"
-            defaultValue={product.colors?.join(", ") || ""}
-            placeholder="Nhập các màu của sản phẩm"
-          />
-        </label>
+        <fieldset className="form-stack">
+          <legend>Biến thể và tồn kho</legend>
+          <p className="muted">Nhập số lượng thực tế cho từng cặp màu/kích cỡ. Giữ biến thể cũ với tồn kho 0 khi ngừng bán.</p>
+          {variants.map((variant, index) => (
+            <div className="admin-form-row" key={index}>
+              <label>Kích cỡ
+                <input aria-label={`Kích cỡ ${index + 1}`} required maxLength={50} value={variant.size}
+                  readOnly={index < (product.variants?.length || 0)}
+                  onChange={e => setVariants(variants.map((v, i) => i === index ? { ...v, size: e.target.value } : v))} />
+              </label>
+              <label>Màu sắc
+                <input aria-label={`Màu sắc ${index + 1}`} required maxLength={100} value={variant.color}
+                  readOnly={index < (product.variants?.length || 0)}
+                  onChange={e => setVariants(variants.map((v, i) => i === index ? { ...v, color: e.target.value } : v))} />
+              </label>
+              <label>Số lượng
+                <input aria-label={`Tồn kho ${index + 1}`} required type="number" min="0" step="1" value={variant.stock}
+                  onChange={e => setVariants(variants.map((v, i) => i === index ? { ...v, stock: e.target.value } : v))} />
+              </label>
+              {index >= (product.variants?.length || 0) && variants.length > 1 &&
+                <button type="button" onClick={() => setVariants(variants.filter((_, i) => i !== index))}>Bỏ dòng</button>}
+            </div>
+          ))}
+          <button type="button" className="text-button" onClick={() => setVariants([...variants, { size: '', color: '', stock: 0 }])}>Thêm biến thể</button>
+        </fieldset>
         <label>
           URL ảnh — mỗi dòng một URL
           <textarea

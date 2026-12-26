@@ -1,3 +1,4 @@
+import { availableStock, variantKey } from '../../services/inventory.js';
 import Cart from "../../models/Cart.js";
 import Product from "../../models/Product.js";
 
@@ -38,7 +39,7 @@ export const getCart = async (req, res) => {
 
     const cart = await Cart.findOne(filter).populate({
       path: "items.productId",
-      select: "name price images sizes colors stock isActive",
+      select: "name price images sizes colors stock variants isActive",
     });
 
     if (!cart) {
@@ -52,10 +53,10 @@ export const getCart = async (req, res) => {
     let hasUnavailableItems = false;
     const quantitiesByProduct = new Map();
 
-    // 2. Tồn kho chung: cộng số lượng của sản phẩm qua mọi size/màu.
+    // 2. Cộng số lượng theo từng cặp màu/kích cỡ của sản phẩm.
     for (const item of cartData.items) {
       if (item.productId) {
-        const productId = item.productId._id.toString();
+        const productId = variantKey(item.size, item.color) + item.productId._id.toString();
         const currentQuantity = quantitiesByProduct.get(productId) ?? 0;
         quantitiesByProduct.set(productId, currentQuantity + item.quantity);
       }
@@ -65,6 +66,7 @@ export const getCart = async (req, res) => {
     for (const item of cartData.items) {
       const product = item.productId; // Sau populate: object hoặc null.
       totalQuantity += item.quantity;
+      item.availableStock = product ? availableStock(product, item.size, item.color) : 0;
       item.unavailableReason = null;
       item.lineTotal = null;
 
@@ -78,8 +80,8 @@ export const getCart = async (req, res) => {
       ) {
         item.unavailableReason = "Size hoặc màu không còn được bán";
       } else if (
-        !Number.isSafeInteger(product.stock) ||
-        product.stock < quantitiesByProduct.get(product._id.toString())
+        !Number.isSafeInteger(availableStock(product, item.size, item.color)) ||
+        availableStock(product, item.size, item.color) < quantitiesByProduct.get(variantKey(item.size, item.color) + product._id.toString())
       ) {
         item.unavailableReason = "Không đủ tồn kho";
       }
@@ -149,23 +151,23 @@ export const addCartItem = async (req, res) => {
       return res.status(400).json({ message: "Size hoặc màu không thuộc sản phẩm" });
     }
 
-    // 3. Kiểm tra tồn kho chung cho toàn bộ size/màu của sản phẩm.
+    // 3. Kiểm tra tồn kho riêng của biến thể đã chọn.
     let quantityInCart = 0;
     for (const item of cart.items) {
-      if (item.productId.toString() === product._id.toString()) {
+      if (item.productId.toString() === product._id.toString() && item.size === incomingItem.size && item.color === incomingItem.color) {
         quantityInCart += item.quantity;
       }
     }
     const totalQuantity = quantityInCart + incomingItem.quantity;
     if (
-      !Number.isSafeInteger(product.stock) ||
-      product.stock <= 0 ||
+      !Number.isSafeInteger(availableStock(product, incomingItem.size, incomingItem.color)) ||
+      availableStock(product, incomingItem.size, incomingItem.color) <= 0 ||
       !Number.isSafeInteger(totalQuantity) ||
-      totalQuantity > product.stock
+      totalQuantity > availableStock(product, incomingItem.size, incomingItem.color)
     ) {
       return res.status(409).json({
         message: "Không đủ tồn kho cho số lượng trong giỏ",
-        stock: product.stock,
+        stock: availableStock(product, incomingItem.size, incomingItem.color),
         quantityInCart,
       });
     }
@@ -232,17 +234,17 @@ export const updateCartItem = async (req, res) => {
     // 3. Dòng đang sửa đã có số lượng mới, cộng cùng các dòng khác.
     let totalQuantity = 0;
     for (const cartItem of cart.items) {
-      if (cartItem.productId.toString() === product._id.toString()) {
+      if (cartItem.productId.toString() === product._id.toString() && cartItem.size === item.size && cartItem.color === item.color) {
         totalQuantity += cartItem.quantity;
       }
     }
     if (
-      !Number.isSafeInteger(product.stock) ||
-      product.stock <= 0 ||
+      !Number.isSafeInteger(availableStock(product, item.size, item.color)) ||
+      availableStock(product, item.size, item.color) <= 0 ||
       !Number.isSafeInteger(totalQuantity) ||
-      totalQuantity > product.stock
+      totalQuantity > availableStock(product, item.size, item.color)
     ) {
-      return res.status(409).json({ message: "Không đủ tồn kho", stock: product.stock });
+      return res.status(409).json({ message: "Không đủ tồn kho", stock: availableStock(product, item.size, item.color) });
     }
 
     // 4. Lưu số lượng mới.

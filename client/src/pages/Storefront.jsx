@@ -493,8 +493,9 @@ function ProductDetailContent({ id }) {
       setBusy(false);
     }
   }
-  const available = Number.isSafeInteger(product.stock) && product.stock > 0;
-  const canBuy = available && size && color && Number.isFinite(product.price);
+  const variantStock = product.variants?.find(v => v.size === size && v.color === color)?.stock ?? 0;
+  const available = Number.isSafeInteger(variantStock) && variantStock > 0;
+  const canBuy = available && size && color && quantity <= variantStock && Number.isFinite(product.price);
   return (
     <div className="page-width detail-page">
       <div className="breadcrumb">
@@ -533,7 +534,7 @@ function ProductDetailContent({ id }) {
           <p className="detail-price">{money(product.price)}</p>
           <p className={`stock-label ${available ? "" : "out"}`}>
             <i />
-            {available ? `Còn ${product.stock} sản phẩm` : "Hiện chưa có hàng"}
+            {available ? `Còn ${variantStock} sản phẩm cho lựa chọn này` : "Lựa chọn này hiện chưa có hàng"}
           </p>
           <p className="product-description">
             {product.description ||
@@ -549,7 +550,7 @@ function ProductDetailContent({ id }) {
                   type="button"
                   key={item}
                   className={color === item ? "active" : ""}
-                  onClick={() => setColor(item)}
+                  onClick={() => { setColor(item); setQuantity(1); }}
                   aria-pressed={color === item}
                 >
                   {item}
@@ -568,7 +569,7 @@ function ProductDetailContent({ id }) {
                   type="button"
                   key={item}
                   className={size === item ? "active" : ""}
-                  onClick={() => setSize(item)}
+                  onClick={() => { setSize(item); setQuantity(1); }}
                   aria-pressed={size === item}
                 >
                   {item}
@@ -591,7 +592,7 @@ function ProductDetailContent({ id }) {
               <span>{quantity}</span>
               <button
                 aria-label="Tăng số lượng"
-                disabled={!available || quantity >= product.stock}
+                disabled={!available || quantity >= variantStock}
                 onClick={() => setQuantity(quantity + 1)}
               >
                 <Icon name="plus" size={16} />

@@ -18,7 +18,7 @@ export const registerCustomer = async (req, res) => {
     const passwordHash = await argon2.hash(password);
     const user = await User.create({
       fullName: fullName.trim(),
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       phone: phone?.trim(),
       passwordHash,
       role: "customer",
@@ -34,6 +34,7 @@ export const registerCustomer = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: 'Email đã được đăng ký.' });
     return res.status(500).json({ message: "Khong the dang ki tai khaon" });
   }
 };
@@ -43,7 +44,7 @@ export const loginCustomer = async (req, res) => {
     if (typeof email !== 'string' || email.length > 254 || typeof password !== 'string' || password.length > 128) {
       return res.status(400).json({ message: 'Email hoặc mật khẩu không hợp lệ' });
     }
-    const user = await User.findOne({ email: email.trim() }).select("+passwordHash");
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).collation({ locale: 'en', strength: 2 }).select("+passwordHash +authVersion");
     if (!user || !user.passwordHash) {
       return res.status(401).json({ message: "Email or mk khong dung" });
     }
@@ -55,7 +56,7 @@ export const loginCustomer = async (req, res) => {
       return res.status(401).json({ message: "Email or mk khong dung" });
     }
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
-    const session = await Session.create({ userId: user._id, expiresAt });
+    const session = await Session.create({ userId: user._id, expiresAt, authVersion: user.authVersion ?? 0 });
 
     const token = jwt.sign(
       { userId: user._id.toString(), sessionId: session._id.toString() },
@@ -89,13 +90,13 @@ export const changePassword = async (req, res) => {
       typeof currentPassword !== "string" ||
       typeof newPassword !== "string" ||
       !currentPassword ||
-      !newPassword
+      newPassword.length < 8 || newPassword.length > 128 || currentPassword.length > 128
     ) {
       return res
         .status(400)
         .json({ message: "Vui long nhap mat khau hien tai va mat khau moi" });
     }
-    const user = await User.findById(id).select("+passwordHash");
+    const user = await User.findById(id).select("+passwordHash +authVersion");
     if (!user || !user.passwordHash) {
       return res
         .status(401)
@@ -113,8 +114,12 @@ export const changePassword = async (req, res) => {
     if (!passwordMatches) {
       return res.status(401).json({ message: "Mat khau hien tai khong dung" });
     }
-    user.passwordHash = await argon2.hash(newPassword);
-    await user.save();
+    const passwordHash = await argon2.hash(newPassword);
+    const changed = await User.updateOne({ _id: user._id, passwordHash: user.passwordHash }, {
+      $set: { passwordHash }, $inc: { authVersion: 1 },
+      $unset: { resetPasswordTokenHash: 1, resetPasswordExpiresAt: 1 },
+    });
+    if (changed.modifiedCount !== 1) return res.status(409).json({ message: 'Mật khẩu vừa thay đổi. Vui lòng đăng nhập lại.' });
     await Session.deleteMany({ userId: user._id });
     return res
       .status(200)
@@ -141,7 +146,7 @@ export const forgotPassword = async (req, res) => {
     if (typeof email !== "string" || !email.trim() || email.length > 254) {
       return res.status(400).json({ message: "Vui long nhap lai email" });
     }
-    const user = await User.findOne({ email: email.trim() });
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).collation({ locale: 'en', strength: 2 });
     if (!user) {
       return res.status(200).json({ message });
     }
@@ -238,6 +243,7 @@ export const resetPassword = async (req, res) => {
       },
       {
         $set: { passwordHash },
+        $inc: { authVersion: 1 },
         $unset: {
           resetPasswordTokenHash: 1,
           resetPasswordExpiresAt: 1,

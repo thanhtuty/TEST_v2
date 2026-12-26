@@ -106,6 +106,7 @@ export function ShopProvider({ children }) {
     await loadCart().catch((err) => notify(err.message));
   }
   function clearSession() {
+    if (user) sessionStorage.removeItem(`modena.checkout.${user.id || user._id}`);
     setToken("");
     setUser(null);
     setCart(null);

@@ -30,6 +30,9 @@ const orderItemSchema = new mongoose.Schema(
 const orderSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    idempotencyKey: { type: String, maxlength: 128 },
+    requestFingerprint: String,
+    inventoryDeducted: { type: Boolean, default: false },
     customer: {
       name: { type: String, required: true },
       phone: { type: String, required: true },
@@ -60,4 +63,5 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
+orderSchema.index({ userId: 1, idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } });
 export default mongoose.model('Order', orderSchema);

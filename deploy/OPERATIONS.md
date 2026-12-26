@@ -1,0 +1,48 @@
+# Vận hành, migration và khôi phục
+
+## Chuẩn bị production
+
+Image root `Dockerfile` chứa cả frontend đã build và backend trong một tiến trình Express. `/api/*` xử lý API, các URL giao diện trả SPA. Có thể giữ cấu hình tách nginx/frontend và backend như Compose local; cả hai vẫn dùng một backend Monolith.
+
+```sh
+docker build -t modena:<commit> .
+docker run --env-file /secure/modena.env -p 127.0.0.1:5000:5000 modena:<commit>
+```
+
+Mẫu biến môi trường tại `server/.env.example`; production cần `NODE_ENV=production`, MongoDB URI có TLS/xác thực và replica set, JWT_SECRET ngẫu nhiên riêng, CLIENT_URL là HTTPS domain thật. Root image đã có STATIC_DIR. `TRUST_PROXY_HOPS` phải khớp chính xác proxy tin cậy; không bật tùy ý. LOG_REQUESTS bật mặc định khi production, log JSON chỉ gồm requestId/method/path/status/duration, không có body/token/query. Thu gom stdout/stderr ở nền tảng, đặt cảnh báo readiness lỗi, HTTP 5xx và thời gian xử lý tăng.
+
+Đặt image sau ingress có HTTPS; chỉ ingress được công khai, MongoDB không mở Internet. Cấu hình domain, chứng chỉ và gia hạn ở nền tảng hoặc reverse proxy hiện có. Bật HSTS ở ingress sau khi xác minh HTTPS. Giữ phiên bản image trước để rollback. Không dùng MongoDB không xác thực của Compose demo cho production.
+
+Trước nhận traffic: sao lưu database, audit dữ liệu cũ, thử restore vào database riêng, migration có maintenance window, kiểm tra index, chạy thử tài khoản/giỏ/đặt/hủy/admin trên staging, kiểm tra HTTPS/domain/SMTP, kiểm thử health/readiness và giám sát. Không tự chạy migration hay restore trong startup.
+
+Tài nguyên cần xác định: nơi chạy container, MongoDB replica set có backup, domain/TLS, SMTP nếu cần reset qua email, lưu trữ backup được mã hóa và log/alert. Chưa tạo hoặc mua tài nguyên, chưa xác minh giá/gói miễn phí nào; phải xác định nhà cung cấp và kiểm tra giá thực tế trước khi cấp phát. Chưa có log Render của đúng dịch vụ nên chưa kết luận nguyên nhân lỗi Render.
+
+## Bootstrap admin và audit người dùng
+
+Từ `server`, đặt MONGODB_URI đúng môi trường. Chạy `node scripts/audit-users.js` trước khi tạo unique email index trên dữ liệu cũ. Report chỉ đưa ID có email sai/role sai/trùng email, không ghi email/mật khẩu. Xử lý trùng và khoảng trắng thủ công sau khi backup; không tự merge tài khoản/đơn/giỏ. Startup sẽ thất bại nếu unique index không tạo được.
+
+Database mới: đặt `ADMIN_EMAIL`, `ADMIN_PASSWORD` (12–128 ký tự) qua secret manager hoặc biến môi trường tạm, chạy `npm run create-admin`, rồi xóa ADMIN_PASSWORD khỏi môi trường. Script từ chối khi đã có admin hoặc email trùng; không có endpoint tự nâng quyền. Token admin bản cũ phải đăng nhập lại sau nâng cấp.
+
+## Migration tồn kho v1.0
+
+1. Dừng writer và chặn checkout/admin trong maintenance window; dùng backup database đầy đủ trước.
+2. Từ `server`, chạy `node scripts/migrate-inventory.js` và lưu JSON UTF-8 thành `allocation-plan.json` ngoài Git. Report liệt kê sản phẩm chưa có variants và tồn tổng cũ.
+3. Kiểm đếm/đối soát thực tế và điền variants cho từng ID, giữ version. Tổng lượng phân bổ phải bằng legacyStock; không tự chia đều. Sản phẩm có tồn cũ không hợp lệ cần xử lý riêng có phê duyệt dữ liệu.
+4. `node scripts/migrate-inventory.js --plan allocation-plan.json` chỉ kiểm tra, không ghi database.
+5. Đặt `MAINTENANCE_MODE=true`, chạy `node scripts/migrate-inventory.js --plan allocation-plan.json --apply --backup /secure/inventory-before.json`.
+6. Script tạo backup bằng cơ chế không ghi đè file, kiểm tra snapshot/version rồi cập nhật toàn bộ plan trong transaction. Nếu sản phẩm đổi sau lúc kiểm tra, hủy transaction. Lưu backup ở nơi chỉ người vận hành được đọc.
+7. Kiểm tra tồn theo biến thể, tổng có thể bán và đơn cũ; bật traffic sau khi xác minh. Sản phẩm chưa phân bổ không đặt được đơn mới.
+
+Rollback khi writer vẫn dừng: `node scripts/migrate-inventory.js --restore /secure/inventory-before.json` để xem trước, thêm `--apply` để phục hồi. Chỉ phục hồi khi inventory và version vẫn đúng sau migration; nếu đã có checkout/chỉnh sửa mới, script từ chối ghi đè. Phải đối soát hoặc dùng phục hồi sang database riêng trong trường hợp đó.
+
+Đơn v1.0 chưa giữ kho: đối soát từng đơn, tồn thực và tiến độ giao trước khi quyết định tiếp tục/hủy. Code chặn chuyển tiếp đơn thiếu inventoryDeducted thay vì tự cộng/trừ kho không có căn cứ. Không tự gán cờ này trên production.
+
+## Backup đầy đủ và diễn tập khôi phục
+
+Chạy từ `server` với MONGODB_URI của nguồn: `node scripts/database-backup.js backup /secure/modena-backup.json`. Snapshot transaction giữ nhất quán users/products/carts/orders/auth_sessions. File dùng Extended JSON, bao gồm hash mật khẩu và dữ liệu riêng tư; quyền file 0600 trên POSIX, cần ACL thích hợp trên Windows và mã hóa ổ/lưu trữ. Không commit file. Lập lịch bằng công cụ hạ tầng được chọn, kiểm tra tuổi backup và diễn tập định kỳ; chưa có scheduler production được cấp phát.
+
+Khôi phục: chọn **database đích riêng, trống**; đặt MONGODB_URI của đích và RESTORE_CONFIRM bằng đúng tên database đó, chạy `node scripts/database-backup.js restore /secure/modena-backup.json`. Script tạo index và restore trong transaction, từ chối nếu collection nghiệp vụ đích đã có dữ liệu. Không xóa dữ liệu cũ. Tất cả session và link reset cũ bị vô hiệu hóa để không hồi sinh phiên đã logout. Kiểm thử luồng nghiệp vụ trước khi chuyển ứng dụng sang URI mới.
+
+Công cụ logical backup này đọc dữ liệu vào bộ nhớ, phù hợp dự án nhỏ. Với dữ liệu lớn, dùng backup/PITR của nền tảng hoặc MongoDB Database Tools với quy trình nhất quán phù hợp. Chưa diễn tập disaster recovery trên hạ tầng thật hoặc xác định RPO/RTO; không coi test database tạm là bằng chứng cho production.
+
+Rollback mã: triển khai lại image commit trước, chỉ chuyển traffic sau health/readiness và smoke test. Nếu rollback về code v1.0, dừng bán và đối soát schema/tồn kho trước vì code cũ không hiểu biến thể/đơn đã giữ kho. Không chỉ đổi image rồi tiếp tục bán bằng stock tổng cũ.

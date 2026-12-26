@@ -19,6 +19,7 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
       - run: node --test test/*.test.js
+      - run: npm run test:integration
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -41,11 +42,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
-      - run: docker compose up -d --build --wait
+      - run: docker compose --profile fullstack up -d --build --wait
       - name: Check frontend and database readiness
         run: |
           for i in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8080/api/ready && curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:8080/api/ready && curl --fail --silent http://127.0.0.1:8080/ > /dev/null && curl --fail --silent http://127.0.0.1:8081/api/ready && curl --fail --silent http://127.0.0.1:8081/san-pham > /dev/null; then
               exit 0
             fi
             sleep 2
@@ -53,4 +54,27 @@ jobs:
           docker compose logs
           exit 1
       - if: always()
-        run: docker compose down -v
+        run: docker compose --profile fullstack down -v
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+      - run: npm run build --prefix client
+      - run: npx playwright install --with-deps chromium
+        working-directory: server
+      - run: npm run test:browser
+        working-directory: server
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failure
+          path: server/test-results/

@@ -13,15 +13,16 @@ export const userAuth = async (req, res, next) => {
 
         const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
         if (!payload || typeof payload !== 'object' || typeof payload.userId !== 'string' || typeof payload.sessionId !== 'string' || !mongoose.isValidObjectId(payload.userId) || !mongoose.isValidObjectId(payload.sessionId)) {
-            return res.status(401).json({message: 'Token kh?ng h?p l?'});
+            return res.status(401).json({message: 'Token không hợp lệ'});
         }
         const session = await Session.findOne({ _id: payload.sessionId, userId: payload.userId, expiresAt: { $gt: new Date() } });
-        if (!session) return res.status(401).json({message: 'Phi?n ??ng nh?p kh?ng c?n h?p l?'});
+        if (!session) return res.status(401).json({message: 'Phiên đăng nhập không còn hợp lệ'});
         req.sessionId = session._id;
-        const user = await User.findById(payload.userId);
+        const user = await User.findById(payload.userId).select('+authVersion');
         if (!user) {
             return res.status(401).json({ message: "Tai khoan khong con ton tai" })
         }
+        if ((session.authVersion ?? 0) !== (user.authVersion ?? 0)) return res.status(401).json({ message: 'Phiên đăng nhập đã bị thu hồi.' });
         req.user = user
         next();
     } catch (error) {

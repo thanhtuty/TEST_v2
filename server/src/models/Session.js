@@ -12,6 +12,7 @@ const sessionSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
+    authVersion: { type: Number, default: 0 },
   },
   {
     timestamps: true,

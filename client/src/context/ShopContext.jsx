@@ -41,7 +41,7 @@ export function ShopProvider({ children }) {
     setLoading(true);
     setError("");
     try {
-      const data = await api("/product");
+      const data = await api("/product?page=1&limit=24&sort=newest");
       setProducts(Array.isArray(data.product) ? data.product : []);
     } catch (err) {
       setError(err.message);

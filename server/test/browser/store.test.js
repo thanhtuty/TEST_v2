@@ -12,6 +12,8 @@ import Product from '../../src/models/Product.js';
 import Cart from '../../src/models/Cart.js';
 import Order from '../../src/models/Order.js';
 import { smoke } from '../../scripts/smoke.js';
+import AxeBuilder from '@axe-core/playwright';
+import mailer from '../../src/config/mailer.js';
 
 test('browser: admin creates variants, customer registers/orders/cancels, admin processes another order', { timeout: 120000 }, async t => {
   process.env.APP_ENV = 'staging';
@@ -27,11 +29,17 @@ test('browser: admin creates variants, customer registers/orders/cancels, admin 
   t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
   await new Promise(resolve => server.once('listening', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
+  process.env.CLIENT_URL = base;
+  const mail = [];
+  t.mock.method(mailer, 'isConfigured', () => true);
+  t.mock.method(mailer, 'sendMail', async message => { mail.push(message); return { messageId: 'browser-test-only' }; });
   assert.equal((await smoke(base, { requireHttps: false })).checks, 12);
   assert.equal((await fetch(base)).headers.get('x-robots-tag'), 'noindex, nofollow');
   const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
-  const admin = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 960 } });
+  const adminContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const customerContext = await browser.newContext({ viewport: { width: 1280, height: 960 } });
+  const admin = await adminContext.newPage();
+  const page = await customerContext.newPage();
   const errors = [];
   const failures = [];
   for (const p of [admin, page]) p.on('pageerror', error => errors.push(error.message));
@@ -92,6 +100,9 @@ test('browser: admin creates variants, customer registers/orders/cancels, admin 
     await page.getByRole('link', { name: 'Xem giỏ hàng', exact: true }).click();
     await page.getByRole('link', { name: 'Tiến hành đặt hàng' }).click();
     await page.getByLabel('Địa chỉ nhận hàng').fill('10 Test Street, Test City');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile checkout overflow');
+    await page.setViewportSize({ width: 1280, height: 960 });
     if (loseResponse) await page.route('**/api/order', async route => {
       await route.fetch(); // Commit the order, then simulate losing the HTTP response.
       await route.abort('failed');
@@ -138,7 +149,85 @@ test('browser: admin creates variants, customer registers/orders/cancels, admin 
   await admin.getByRole('button', { name: 'Lưu sản phẩm' }).click();
   await expect(admin.getByRole('dialog')).toHaveCount(0);
   assert.equal((await Product.findById(product._id)).stock, 5);
+  await admin.getByRole('button', { name: 'Ẩn Browser Shirt', exact: true }).click();
+  await admin.getByRole('button', { name: 'Xác nhận ẩn' }).click();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  assert.equal((await Product.findById(product._id)).isActive, false);
+  await admin.getByRole('button', { name: 'Sửa', exact: true }).click();
+  await admin.locator('input[name="isActive"]').check();
+  await admin.getByRole('button', { name: 'Lưu sản phẩm' }).click();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  assert.equal((await Product.findById(product._id)).isActive, true);
+  const legacy = await Product.create({ name: 'Legacy Browser Shirt', price: 100000, stock: 4, isActive: true });
+  await admin.reload();
+  await admin.locator('tr').filter({ hasText: 'Legacy Browser Shirt' }).getByRole('button', { name: 'Sửa', exact: true }).click();
+  await admin.getByLabel('Tồn kho chung', { exact: true }).fill('4');
+  await admin.locator('input[name="sharedSizes"]').fill('M, L');
+  await admin.locator('input[name="sharedColors"]').fill('Black');
+  await admin.getByRole('button', { name: 'Lưu sản phẩm' }).click();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  assert.deepEqual([...(await Product.findById(legacy._id)).sizes], ['M', 'L']);
   await admin.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await expect(admin.getByRole('button', { name: 'Vào trang quản trị' })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await page.goto(base + '/tai-khoan');
+  await page.locator('input[name="currentPassword"]').fill('Password123!');
+  await page.locator('input[name="newPassword"]').fill('ChangedPassword123!');
+  await page.getByRole('button', { name: 'Cập nhật mật khẩu' }).click();
+  await expect(page).toHaveURL(base + '/dang-nhap');
+  await page.locator('input[name="email"]').fill('customer@example.test');
+  await page.locator('input[name="password"]').fill('ChangedPassword123!');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).toHaveURL(base + '/tai-khoan');
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await expect(page).toHaveURL(base + '/dang-nhap');
+  await page.goto(base + '/quen-mat-khau');
+  await page.locator('input[name="email"]').fill('customer@example.test');
+  await page.getByRole('button', { name: 'Gửi hướng dẫn' }).click();
+  await expect(page.locator('.form-success')).toBeVisible();
+  assert.equal(mail.length, 1);
+  const resetURL = mail[0].text.match(/http:\/\/[^\s]+/)[0];
+  await page.goto(resetURL);
+  await page.locator('input[name="password"]').fill('ResetPassword123!');
+  await page.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
+  await expect(page.locator('.form-success')).toBeVisible();
+  await page.goto(base + '/dang-nhap');
+  await page.locator('input[name="email"]').fill('customer@example.test');
+  await page.locator('input[name="password"]').fill('ResetPassword123!');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).toHaveURL(base + '/tai-khoan');
+  await Product.insertMany(Array.from({ length: 14 }, (_, i) => ({ name: `Extra Catalog ${i}`, category: 'Catalog Test', price: 100 + i, stock: 0, isActive: true })));
+  await page.goto(base + '/san-pham');
+  await expect(page.locator('.product-card')).toHaveCount(12);
+  await page.getByRole('button', { name: '2', exact: true }).click();
+  await expect(page.locator('.product-card')).toHaveCount(4);
+  await page.goto(base + '/san-pham?q=Browser%20Shirt');
+  await expect(page.locator('.product-card')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Yêu thích Browser Shirt', exact: true }).click();
+  await page.goto(base + '/yeu-thich');
+  await expect(page.locator('.product-card')).toHaveCount(1);
+  await page.reload(); await expect(page.locator('.product-card')).toHaveCount(1);
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    for (const route of ['/san-pham', `/san-pham/${product._id}`, '/gio-hang', '/tai-khoan', '/don-hang']) {
+      await page.goto(base + route, { waitUntil: 'networkidle' });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow: ${width} ${route}`);
+    }
+  }
+  await page.goto(base + '/tai-khoan');
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await expect(page).toHaveURL(base + '/dang-nhap');
+  const violations = [];
+  for (const route of ['/dang-nhap', '/san-pham', `/san-pham/${product._id}`, '/']) {
+    await page.goto(base + route, { waitUntil: 'networkidle' });
+    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    violations.push(...result.violations.map(v => ({ route, id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })) })));
+  }
+  await admin.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'mobile admin login overflow');
+  const adminAxe = await new AxeBuilder({ page: admin }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  violations.push(...adminAxe.violations.map(v => ({ route: '/quan-tri', id: v.id, nodes: v.nodes.map(n => ({ target: n.target, summary: n.failureSummary })) })));
+  await fs.writeFile(path.join(results, 'accessibility.json'), JSON.stringify(violations, null, 2));
+  assert.equal(violations.length, 0, JSON.stringify(violations.map(v => ({ route: v.route, id: v.id, targets: v.nodes.map(n => n.target) }))));
   assert.equal(errors.length, 0, errors.join('\n'));
 });

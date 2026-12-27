@@ -24,4 +24,6 @@ const productSchema = new mongoose.Schema(
   }
 );
 
+productSchema.index({ isActive: 1, updatedAt: -1, _id: -1 }, { name: 'catalog_active_recent' });
+productSchema.index({ isActive: 1, price: 1, _id: 1 }, { name: 'catalog_active_price' });
 export default mongoose.model('Product', productSchema);

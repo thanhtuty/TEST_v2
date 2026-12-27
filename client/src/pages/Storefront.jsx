@@ -248,50 +248,39 @@ export function Home() {
 }
 
 export function Catalog({ favoritesOnly = false }) {
-  const { products, loading, error, loadProducts, favorites } = useShop();
+  const { favorites } = useShop();
   const [params, setParams] = useSearchParams();
-  const q = params.get("q") || "",
-    category = params.get("category") || "",
-    sort = params.get("sort") || "newest",
-    stock = params.get("stock") === "true";
+  const [result, setResult] = useState({ product: [], pagination: { page: 1, pages: 1, total: 0 }, categories: [], catalogTotal: 0 });
+  const [loading, setLoading] = useState(true), [error, setError] = useState(''), [revision, setRevision] = useState(0);
+  const queryString = params.toString();
+  const q = params.get('q') || '', category = params.get('category') || '', sort = params.get('sort') || 'newest', stock = params.get('stock') === 'true';
+  const favoriteIds = favoritesOnly ? favorites.slice(0, 100).join(',') : '';
+  const loadProducts = () => setRevision(v => v + 1);
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams(queryString);
+    query.set('page', query.get('page') || '1'); query.set('limit', '12');
+    if (favoritesOnly) query.set('ids', favoriteIds);
+    // Synchronize loading state with the new abortable HTTP request.
+    // eslint-disable-next-line react/set-state-in-effect
+    setLoading(true); setError('');
+    api('/product?' + query.toString(), { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setResult(data); })
+      .catch(err => { if (!controller.signal.aborted) setError(err.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [queryString, favoritesOnly, favoriteIds, revision]);
   function update(key, value) {
-    setParams((previous) => {
+    setParams(previous => {
       const next = new URLSearchParams(previous);
-      if (value) next.set(key, value);
-      else next.delete(key);
-      next.delete("page");
-      return next;
+      if (value) next.set(key, value); else next.delete(key);
+      next.delete('page'); return next;
     });
   }
-  const categories = [
-    ...new Set(products.map((p) => p.category).filter(Boolean)),
-  ];
-  const filtered = products
-    .filter(
-      (p) =>
-        (!favoritesOnly || favorites.includes(p._id)) &&
-        (!category || p.category === category) &&
-        (!stock || p.stock > 0) &&
-        `${p.name} ${p.category || ""} ${p.description || ""}`
-          .toLocaleLowerCase("vi")
-          .includes(q.toLocaleLowerCase("vi")),
-    )
-    .sort((a, b) =>
-      sort === "price-asc"
-        ? a.price - b.price
-        : sort === "price-desc"
-          ? b.price - a.price
-          : sort === "name"
-            ? a.name.localeCompare(b.name, "vi")
-            : new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0),
-    );
-  const page = Math.max(
-    1,
-    Math.min(
-      Number(params.get("page")) || 1,
-      Math.ceil(filtered.length / 12) || 1,
-    ),
-  );
+  const filtered = result.product || [];
+  const pagination = result.pagination || { page: 1, pages: 1, total: filtered.length };
+  const page = pagination.page;
+  const categories = (result.categories || []).map(c => c.name);
   return (
     <div className="page-width catalog-page">
       <div className="breadcrumb">
@@ -342,7 +331,7 @@ export function Catalog({ favoritesOnly = false }) {
             className={`filter-category ${!category ? "active" : ""}`}
             onClick={() => update("category", "")}
           >
-            Tất cả sản phẩm <span>{products.length}</span>
+            Tất cả sản phẩm <span>{result.catalogTotal || 0}</span>
           </button>
           {categories.map((item) => (
             <button
@@ -351,7 +340,7 @@ export function Catalog({ favoritesOnly = false }) {
               onClick={() => update("category", item)}
             >
               {item}
-              <span>{products.filter((p) => p.category === item).length}</span>
+              <span>{result.categories?.find(c => c.name === item)?.count || 0}</span>
             </button>
           ))}
           <label className="checkbox-label">
@@ -374,7 +363,7 @@ export function Catalog({ favoritesOnly = false }) {
         <section className="catalog-results">
           <div className="results-toolbar">
             <span>
-              {loading ? "Đang tải..." : `${filtered.length} thiết kế`}
+              {loading ? "Đang tải..." : `${pagination.total} thiết kế`}
               {q && ` cho “${q}”`}
             </span>
             <label>
@@ -392,32 +381,30 @@ export function Catalog({ favoritesOnly = false }) {
             </label>
           </div>
           <ProductGrid
-            products={filtered.slice((page - 1) * 12, page * 12)}
+            products={filtered}
             loading={loading}
             error={error}
             retry={loadProducts}
           />
-          {filtered.length > 12 && (
+          {pagination.pages > 1 && (
             <nav className="pagination" aria-label="Phân trang">
-              {Array.from(
-                { length: Math.ceil(filtered.length / 12) },
-                (_, i) => (
+              {[...new Set([1, ...Array.from({ length: 5 }, (_, i) => page - 2 + i), pagination.pages])]
+                .filter(number => number >= 1 && number <= pagination.pages).sort((a, b) => a - b).map(number => (
                   <button
-                    className={page === i + 1 ? "active" : ""}
-                    key={i}
-                    aria-current={page === i + 1 ? "page" : undefined}
+                    className={page === number ? "active" : ""}
+                    key={number}
+                    aria-current={page === number ? "page" : undefined}
                     onClick={() =>
                       setParams((previous) => {
                         const next = new URLSearchParams(previous);
-                        next.set("page", String(i + 1));
+                        next.set("page", String(number));
                         return next;
                       })
                     }
                   >
-                    {i + 1}
+                    {number}
                   </button>
-                ),
-              )}
+                ))}
             </nav>
           )}
         </section>

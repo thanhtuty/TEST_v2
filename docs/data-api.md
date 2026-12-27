@@ -42,7 +42,7 @@ completed và cancelled kết thúc. Gửi lại trạng thái hiện tại tr�
 | Auth | POST `/api/auth/register`, `/login`, `/logout` | Register không nhận role từ client; logout cần Bearer token |
 | Mật khẩu | PATCH `/api/auth/password`; POST `/api/auth/forgot-password`, `/reset-password` | Đổi/reset thu hồi tất cả phiên; reset token 15 phút, dùng một lần |
 | Hồ sơ | GET/PATCH `/api/user/profile` | Chỉ fullName/phone được cập nhật |
-| Sản phẩm | GET `/api/product`, `/:id` | Chỉ sản phẩm đang bán; tìm kiếm/lọc/sắp xếp hiện làm ở frontend |
+| Sản phẩm | GET `/api/product`, `/:id` | Chỉ sản phẩm đang bán; có query thì tìm kiếm/lọc/sắp xếp/phân trang ở backend |
 | Giỏ | POST/GET `/api/cart`; GET `/:id` | Chỉ chủ giỏ |
 | Món trong giỏ | POST `/api/cart/:id/items`; PATCH/DELETE `/:itemId`; DELETE `/api/cart/:id/items` | Quantity PATCH là thay thế; response giỏ có availableStock và unavailableReason |
 | Đơn | POST/GET `/api/order`; GET `/:id`; PATCH `/:id/cancel` | Chủ đơn; tạo đơn yêu cầu Idempotency-Key |
@@ -56,6 +56,10 @@ Ví dụ tạo sản phẩm:
 {"name":"Áo polo","price":250000,"isActive":true,"variants":[{"size":"M","color":"Đen","stock":5}]}
 ```
 
-Ví dụ sửa: `{ "version": 3, "variants": [{"size":"M","color":"Đen","stock":4}] }`. Không nhận stock/sizes/colors thay cho variants. `400` dữ liệu sai, `401` phiên sai/hết hạn, `403` không có quyền, `404` không có tài nguyên trong phạm vi người dùng, `409` xung đột nghiệp vụ/phiên bản, `429` giới hạn xác thực, `503` thiếu khả năng transaction.
+Ví dụ sửa: `{ "version": 3, "variants": [{"size":"M","color":"Đen","stock":4}] }`. Sản phẩm đã có variants không nhận stock/sizes/colors thay cho variants. Sản phẩm cũ chưa có variants được sửa kho chung, sizes và colors với cùng kiểm soát version; không tự chuyển cách giữ kho. `400` dữ liệu sai, `401` phiên sai/hết hạn, `403` không có quyền, `404` không có tài nguyên trong phạm vi người dùng, `409` xung đột nghiệp vụ/phiên bản, `429` giới hạn xác thực, `503` thiếu khả năng transaction hoặc chưa cấu hình email (endpoint quên mật khẩu).
+
+`GET /api/product?page=1&limit=12&sort=newest` trả `{product,pagination:{page,limit,total,pages},categories:[{name,count}],catalogTotal}`. Limit mặc định 12, tối đa 48; page vượt cuối được đưa về trang cuối. Sort: newest, price-asc, price-desc, name; luôn có _id để phá hòa. Lọc q (tối đa 100 ký tự, tìm chuỗi literal không diễn giải regex), category, stock=true và ids (tối đa 100 ObjectId, ids trống trả danh sách rỗng). Facet danh mục tính trên tập sản phẩm active/ids trước các bộ lọc khác. Query sai trả 400. Không có query giữ hợp đồng danh sách cũ; ứng dụng mới luôn gửi limit. Trang chủ lấy tối đa 24, catalog 12/trang, danh sách yêu thích truy vấn tối đa 100 ID. Index hỗ trợ active/recent và active/price; tìm chuỗi chưa dùng search index, chưa kiểm chứng tải lớn.
+
+Cấu hình và kiểm tra gửi email thật: xem [EMAIL.md](../deploy/EMAIL.md).
 
 Giới hạn xác thực 60 request/15 phút/IP trong bộ nhớ từng instance, không thay thế chống lạm dụng ở ingress. JWT HS256 1 giờ, secret tối thiểu 32 ký tự, CORS theo CLIENT_URL, JSON tối đa 128 KB, API no-store. Chưa có đánh giá pentest độc lập, MFA hoặc hệ thống chống gian lận.

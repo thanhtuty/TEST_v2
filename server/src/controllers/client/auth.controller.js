@@ -146,6 +146,7 @@ export const forgotPassword = async (req, res) => {
     if (typeof email !== "string" || !email.trim() || email.length > 254) {
       return res.status(400).json({ message: "Vui long nhap lai email" });
     }
+    if (!mailer.isConfigured()) return res.status(503).json({ message: 'Chức năng gửi email chưa được cấu hình. Vui lòng liên hệ cửa hàng để được hỗ trợ.' });
     const user = await User.findOne({ email: email.trim().toLowerCase() }).collation({ locale: 'en', strength: 2 });
     if (!user) {
       return res.status(200).json({ message });

@@ -720,7 +720,11 @@ function ProductEditor({ product, onClose, onSaved }) {
       description: fields.get("description").trim(),
       category: fields.get("category").trim(),
       price: Number(fields.get("price")),
-      ...(allocate ? { variants: variants.map(v => ({ size: v.size.trim(), color: v.color.trim(), stock: Number(v.stock) })), confirmAllocation: legacy } : {}),
+      ...(allocate ? { variants: variants.map(v => ({ size: v.size.trim(), color: v.color.trim(), stock: Number(v.stock) })), confirmAllocation: legacy } : {
+        stock: Number(fields.get('sharedStock')),
+        sizes: String(fields.get('sharedSizes') || '').split(',').map(v => v.trim()).filter(Boolean),
+        colors: String(fields.get('sharedColors') || '').split(',').map(v => v.trim()).filter(Boolean),
+      }),
       version: product.__v ?? 0,
       images,
       isActive: fields.get("isActive") === "on",
@@ -784,6 +788,13 @@ function ProductEditor({ product, onClose, onSaved }) {
             rows={3}
           />
         </label>
+        {legacy && !allocate && <fieldset className="form-stack">
+          <legend>Kho chung của sản phẩm cũ</legend>
+          <p className="muted">Số lượng có thể bán sau khi đã trừ các đơn giữ kho. Điền màu/kích cỡ thực tế để khách chọn.</p>
+          <label>Tồn kho chung<input name="sharedStock" type="number" min="0" step="1" defaultValue={product.stock ?? 0} required /></label>
+          <label>Kích cỡ — phân cách bằng dấu phẩy<input name="sharedSizes" defaultValue={product.sizes?.join(', ') || ''} maxLength={2000} /></label>
+          <label>Màu sắc — phân cách bằng dấu phẩy<input name="sharedColors" defaultValue={product.colors?.join(', ') || ''} maxLength={4000} /></label>
+        </fieldset>}
         {legacy && <label className="admin-check">
           <input type="checkbox" checked={allocate} onChange={e => setAllocate(e.target.checked)} />
           Chuyển kho chung ({product.stock ?? 0}) sang biến thể sau khi kiểm đếm. Cần xử lý các đơn đang giữ kho chung trước.

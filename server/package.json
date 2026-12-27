@@ -12,7 +12,8 @@
     "demo": "node scripts/demo.js",
     "create-admin": "node scripts/create-admin.js",
     "smoke": "node scripts/smoke.js",
-    "rehearse": "node scripts/rehearse-release.js --source-from-env"
+    "rehearse": "node scripts/rehearse-release.js --source-from-env",
+    "audit:commerce": "node scripts/audit-commerce.js"
   },
   "keywords": [],
   "author": "",
@@ -29,6 +30,7 @@
     "nodemailer": "^10.6.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1",
     "mongodb-memory-server": "^12.1.0",
     "nodemon": "^3.1.14"

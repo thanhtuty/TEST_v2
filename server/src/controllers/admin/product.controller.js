@@ -51,7 +51,17 @@ export const updateProduct = async (req, res) => {
       }
       Object.assign(data, inventory);
     } else if (['stock', 'sizes', 'colors'].some(key => req.body[key] !== undefined)) {
-      throw new BusinessError(400, 'Cập nhật tồn kho bằng danh sách variants.');
+      if (product.variants?.length) throw new BusinessError(400, 'Cập nhật tồn kho bằng danh sách variants.');
+      if (req.body.stock !== undefined) {
+        if (!Number.isSafeInteger(req.body.stock) || req.body.stock < 0) throw new BusinessError(400, 'Tồn kho chung phải là số nguyên không âm.');
+        data.stock = req.body.stock;
+      }
+      for (const [key, max] of [['sizes', 50], ['colors', 100]]) if (req.body[key] !== undefined) {
+        const values = req.body[key];
+        if (!Array.isArray(values) || values.length > 100 || values.some(v => typeof v !== 'string' || !v.trim() || v.trim().length > max))
+          throw new BusinessError(400, 'Danh sách màu/kích cỡ không hợp lệ.');
+        data[key] = [...new Set(values.map(v => v.trim()))];
+      }
     }
     Object.assign(product, data, { updatedAt: new Date() });
     await product.save();

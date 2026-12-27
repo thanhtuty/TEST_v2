@@ -235,6 +235,7 @@ test('invalid checkout, profile operators, broken JSON and forged JWT rejected',
 });
 
 test('password reset uses an expiring single-use token and revokes all sessions', async t => {
+  t.mock.method(mailer, 'isConfigured', () => true);
   const a = await account();
   let sent;
   process.env.CLIENT_URL = 'https://store.example.test';
@@ -250,4 +251,23 @@ test('password reset uses an expiring single-use token and revokes all sessions'
   assert.equal((await request('/cart', { token: a.token })).status, 401);
   const login = await request('/auth/login', { method: 'POST', body: { email: a.user.email, password: 'ResetPassword123!' } });
   assert.equal(login.status, 200);
+});
+
+test('legacy product options can be repaired with version checks while variant stock stays protected', async () => {
+  const admin = await account('admin');
+  const p = await Product.create({ name: 'Legacy missing options', price: 100, stock: 5, isActive: true });
+  const body = { version: 0, sizes: [' M ', 'L', 'M'], colors: ['Black'], stock: 5 };
+  const result = await request(`/admin/product/${p._id}`, { method: 'PATCH', token: admin.token, body });
+  assert.equal(result.status, 200); assert.deepEqual(result.body.product.sizes, ['M', 'L']);
+  assert.equal((await request(`/admin/product/${p._id}`, { method: 'PATCH', token: admin.token, body })).status, 409);
+  const variant = await product();
+  assert.equal((await request(`/admin/product/${variant._id}`, { method: 'PATCH', token: admin.token, body: { version: 0, stock: 999 } })).status, 400);
+});
+test('unconfigured reset email gives the same service-unavailable response for every address', async t => {
+  t.mock.method(mailer, 'isConfigured', () => false);
+  const a = await account();
+  const one = await request('/auth/forgot-password', { method: 'POST', body: { email: a.user.email } });
+  const two = await request('/auth/forgot-password', { method: 'POST', body: { email: 'missing@example.test' } });
+  assert.equal(one.status, 503); assert.deepEqual(one, two);
+  assert.equal((await User.findById(a.user._id).select('+resetPasswordTokenHash')).resetPasswordTokenHash, undefined);
 });

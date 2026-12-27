@@ -13,9 +13,9 @@ Mẫu biến môi trường tại `server/.env.example`; production cần `NODE_
 
 Đặt image sau ingress có HTTPS; chỉ ingress được công khai, MongoDB không mở Internet. Cấu hình domain, chứng chỉ và gia hạn ở nền tảng hoặc reverse proxy hiện có. Bật HSTS ở ingress sau khi xác minh HTTPS. Giữ phiên bản image trước để rollback. Không dùng MongoDB không xác thực của Compose demo cho production.
 
-Trước nhận traffic: sao lưu database, audit dữ liệu cũ, thử restore vào database riêng, migration có maintenance window, kiểm tra index, chạy thử tài khoản/giỏ/đặt/hủy/admin trên staging, kiểm tra HTTPS/domain/SMTP, kiểm thử health/readiness và giám sát. Không tự chạy migration hay restore trong startup.
+Trước nhận traffic: sao lưu database, audit dữ liệu cũ, thử restore vào database riêng, migration có maintenance window nếu cần, kiểm tra index, chạy thử tài khoản/giỏ/đặt/hủy/admin trên bản sao cô lập, kiểm tra HTTPS/domain/email, kiểm thử health/readiness và giám sát. Phát hành hiện tại đi thẳng production theo yêu cầu chủ dự án, không tạo staging. Không tự chạy migration hay restore trong startup.
 
-Tài nguyên cần xác định: nơi chạy container, MongoDB replica set có backup, domain/TLS, SMTP nếu cần reset qua email, lưu trữ backup được mã hóa và log/alert. Chưa tạo hoặc mua tài nguyên, chưa xác minh giá/gói miễn phí nào; phải xác định nhà cung cấp và kiểm tra giá thực tế trước khi cấp phát. Chưa có log Render của đúng dịch vụ nên chưa kết luận nguyên nhân lỗi Render.
+Hạ tầng hiện có: Render Web Service và Static Site cùng MongoDB Atlas replica set, chi tiết ở [PRODUCTION.md](PRODUCTION.md). Còn cần cấu hình dịch vụ gửi mail theo [EMAIL.md](EMAIL.md), lưu trữ backup ngoài máy được mã hóa và log/alert. Chưa cấp phát tài nguyên trả phí, chưa cấu hình lịch backup production hoặc cảnh báo ngoài nền tảng.
 
 ## Bootstrap admin và audit người dùng
 
@@ -35,7 +35,7 @@ Allocation-plan để variants trống có chủ ý: người vận hành phải
 4. `node scripts/migrate-inventory.js --plan allocation-plan.json` chỉ kiểm tra, không ghi database.
 5. Đặt `MAINTENANCE_MODE=true`, chạy `node scripts/migrate-inventory.js --plan allocation-plan.json --apply --backup /secure/inventory-before.json`.
 6. Script tạo backup bằng cơ chế không ghi đè file, kiểm tra snapshot/version rồi cập nhật toàn bộ plan trong transaction. Nếu sản phẩm đổi sau lúc kiểm tra, hủy transaction. Lưu backup ở nơi chỉ người vận hành được đọc.
-7. Kiểm tra tồn theo biến thể, tổng có thể bán và đơn cũ; bật traffic sau khi xác minh. Sản phẩm chưa phân bổ không đặt được đơn mới.
+7. Kiểm tra tồn theo biến thể, tổng có thể bán và đơn cũ; bật traffic sau khi xác minh. Sản phẩm cũ chưa phân bổ tiếp tục dùng kho chung nếu stock và lựa chọn hợp lệ; không tự giả định đã chia kho theo biến thể.
 
 Rollback khi writer vẫn dừng: `node scripts/migrate-inventory.js --restore /secure/inventory-before.json` để xem trước, thêm `--apply` để phục hồi. Chỉ phục hồi khi inventory và version vẫn đúng sau migration; nếu đã có checkout/chỉnh sửa mới, script từ chối ghi đè. Phải đối soát hoặc dùng phục hồi sang database riêng trong trường hợp đó.
 

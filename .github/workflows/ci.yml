@@ -1,0 +1,85 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: node --test test/*.test.js
+      - run: npm run test:integration
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+  docker-smoke:
+    runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-only-secret-not-for-deployment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: docker compose config --quiet
+      - run: docker compose --profile fullstack up -d --build --wait
+      - name: Check frontend and database readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/api/ready && curl --fail --silent http://127.0.0.1:8080/ > /dev/null && curl --fail --silent http://127.0.0.1:8081/api/ready && curl --fail --silent http://127.0.0.1:8081/san-pham > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - name: Verify fullstack deployment contract
+        run: node server/scripts/smoke.js http://127.0.0.1:8081 --local
+      - if: always()
+        run: docker compose --profile fullstack down -v
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+      - run: npm run build --prefix client
+      - run: npx playwright install --with-deps chromium
+        working-directory: server
+      - run: npm run test:browser
+        working-directory: server
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failure
+          path: server/test-results/

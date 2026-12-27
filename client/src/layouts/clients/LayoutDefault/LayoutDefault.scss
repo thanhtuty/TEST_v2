@@ -14,9 +14,9 @@
   font-family: Inter, Arial, sans-serif;
   color: #292724;
   background: #fff;
-  --coral: #ed6655;
+  --coral: #ba4435;
   --ink: #292724;
-  --muted: #827e76;
+  --muted: #6d685f;
   --line: #e9e6df;
   --cream: #f6f4ef;
   --gutter: clamp(20px, 5vw, 80px);
@@ -122,8 +122,8 @@ main {
     transform 0.2s;
 }
 .button:hover:not(:disabled) {
-  background: #d85645;
-  border-color: #d85645;
+  background: #a83c2e;
+  border-color: #a83c2e;
   transform: translateY(-2px);
 }
 .button-outline {
@@ -306,7 +306,7 @@ main {
   align-items: center;
   gap: 8px;
   font-size: 9px;
-  color: #6d7262;
+  color: #626755;
   letter-spacing: 1.8px;
 }
 .hero-copy .eyebrow i {
@@ -330,7 +330,7 @@ main {
 .hero-copy > p {
   font-size: 12px;
   line-height: 1.9;
-  color: #777369;
+  color: #6d685f;
   margin-top: 22px;
 }
 .hero-copy > .button {
@@ -344,7 +344,7 @@ main {
   gap: 10px;
   font-size: 7px;
   letter-spacing: 1.2px;
-  color: #8e8a80;
+  color: #6d685f;
   margin-top: auto;
   padding-top: 55px;
 }
@@ -509,7 +509,7 @@ main {
   justify-content: center;
   flex-direction: column;
   gap: 10px;
-  color: #aaa59b;
+  color: #6d685f;
 }
 .image-placeholder small {
   font-size: 10px;
@@ -722,7 +722,7 @@ main {
 .footer-top > div > a:not(.logo) {
   display: block;
   font-size: 11px;
-  color: #777369;
+  color: #6d685f;
   margin-top: 10px;
 }
 .footer-top > div > a:hover {
@@ -751,7 +751,7 @@ main {
   justify-content: space-between;
   gap: 20px;
   font-size: 8px;
-  color: #8b867d;
+  color: #6d685f;
 }
 .toast {
   position: fixed;

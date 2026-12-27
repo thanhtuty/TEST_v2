@@ -21,6 +21,7 @@ function setup(t, items = [], exists = true) {
     : null;
   const products = new Map([[productId, {
     _id: productId, name: "Áo thử", price: 100, sizes: ["M", "L"],
+    variants: [{ size: "M", color: "\u0110en", stock: 3 }, { size: "L", color: "\u0110en", stock: 2 }],
     colors: ["Đen", "Trắng"], stock: 5, isActive: true, images: [],
   }]]);
 
@@ -94,7 +95,7 @@ test("xử lý trùng unique index khi tạo giỏ đồng thời", async (t) =>
   assert.equal(String(result.body.cart._id), cartId);
 });
 
-test("thêm, gộp và giới hạn tổng tồn kho qua các size", async (t) => {
+test("thêm, gộp và giới hạn tồn kho riêng của từng size", async (t) => {
   const state = setup(t);
   const body = { productId, size: "M", color: "Đen", quantity: 2 };
   assert.equal((await invoke(addCartItem, state.request(body))).statusCode, 200);
@@ -153,7 +154,7 @@ test("xem giỏ tính tiền, đánh dấu thiếu kho và sản phẩm đã xó
   assert.equal(result.body.summary.totalQuantity, 2);
   assert.equal(result.body.cart.items[0].lineTotal, 200);
   assert.equal(result.body.summary.hasUnavailableItems, false);
-  state.products.get(productId).stock = 1;
+  state.products.get(productId).variants[0].stock = 1;
   result = await invoke(getCart, state.request({}, {}));
   assert.equal(result.body.cart.items[0].available, false);
   state.products.delete(productId);

@@ -375,6 +375,8 @@
   grid-template-columns: 1fr 1fr;
   gap: 18px;
 }
+.admin-form-row > label { min-width: 0; }
+.form-stack fieldset { min-width: 0; border: 1px solid var(--line); padding: 16px; border-radius: 4px; }
 .form-stack .admin-check {
   display: flex;
   flex-direction: row;

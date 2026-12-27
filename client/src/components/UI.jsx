@@ -76,6 +76,7 @@ export function ProductImage({ src, alt, ...props }) {
           src={src}
           alt={alt}
           loading="lazy"
+          decoding="async"
           onError={(e) => {
             e.currentTarget.style.display = "none";
           }}
@@ -108,7 +109,7 @@ export function Modal({ title, onClose, children }) {
       if (event.key === "Escape") onClose();
       if (event.key === "Tab") {
         const nodes = ref.current?.querySelectorAll(
-          'button:not(:disabled), a[href], input, select, textarea, [tabindex="0"]',
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
         );
         if (!nodes?.length) return;
         const first = nodes[0],

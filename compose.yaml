@@ -1,0 +1,65 @@
+# Môi trường local/demo, không dùng trực tiếp cho production.
+services:
+  monolith:
+    profiles: ["fullstack"]
+    build: .
+    ports:
+      - "127.0.0.1:8081:5000"
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      MONGODB_URI: mongodb://mongo:27017/modena?replicaSet=rs0
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the shell or .env}
+      CLIENT_URL: http://localhost:8081
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+  client:
+    build: ./client
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - server
+  server:
+    build: ./server
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+      MONGODB_URI: mongodb://mongo:27017/modena?replicaSet=rs0
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the shell or .env}
+      CLIENT_URL: http://localhost:8080
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mongo-init:
+        condition: service_completed_successfully
+  mongo:
+    image: mongo:8
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  mongo-init:
+    image: mongo:8
+    depends_on:
+      mongo:
+        condition: service_healthy
+    entrypoint: ["mongosh", "--host", "mongo:27017", "--quiet", "--eval"]
+    command:
+      - >-
+        try { rs.status() } catch (e) {
+          if (e.codeName !== 'NotYetInitialized') throw e;
+          rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]});
+        }
+        let ready = false;
+        for (let i=0; i<60; i++) {
+          if (db.hello().isWritablePrimary) { ready = true; break; }
+          sleep(1000);
+        }
+        if (!ready) quit(1);
+volumes:
+  mongodb_data:

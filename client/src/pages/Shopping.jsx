@@ -135,9 +135,9 @@ function CartContent() {
                   <div className="cart-item-actions">
                     <div className="quantity-control">
                       <button
-                        disabled={busy || item.quantity <= 1 || !item.available}
+                        disabled={busy || item.quantity <= 1}
                         aria-label="Giảm số lượng"
-                        onClick={() => mutate(item, item.quantity - 1)}
+                        onClick={() => mutate(item, Math.max(1, Math.min(item.quantity - 1, item.availableStock || 1)))}
                       >
                         <Icon name="minus" size={14} />
                       </button>
@@ -146,7 +146,7 @@ function CartContent() {
                         disabled={
                           busy ||
                           !item.available ||
-                          item.quantity >= (item.productId?.stock || 0)
+                          item.quantity >= (item.availableStock || 0)
                         }
                         aria-label="Tăng số lượng"
                         onClick={() => mutate(item, item.quantity + 1)}
@@ -230,6 +230,11 @@ function CheckoutContent() {
     [error, setError] = useState(""),
     [success, setSuccess] = useState(null);
   const navigate = useNavigate();
+  const storageKey = `modena.checkout.${user.id || user._id}`;
+  const [attempt, setAttempt] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(storageKey) || 'null'); }
+    catch { return null; }
+  });
   useEffect(() => {
     let active = true;
     loadCart()
@@ -244,20 +249,30 @@ function CheckoutContent() {
     };
   }, [loadCart]);
   async function submit(event) {
-    event.preventDefault();
+    event?.preventDefault();
     setBusy(true);
     setError("");
-    const customer = Object.fromEntries(new FormData(event.currentTarget));
+    const current = attempt || { key: crypto.randomUUID(), body: { id: cart._id,
+      customer: Object.fromEntries(new FormData(event.currentTarget)), paymentMethod: 'cod' } };
+    sessionStorage.setItem(storageKey, JSON.stringify(current));
+    setAttempt(current);
     try {
       const data = await api("/order", {
         method: "POST",
-        body: { id: cart._id, customer, paymentMethod: "cod" },
+        idempotencyKey: current.key,
+        body: current.body,
       });
       setSuccess(data.order);
+      sessionStorage.removeItem(storageKey);
+      setAttempt(null);
       notify("Đặt hàng thành công!");
       await loadCart().catch(() => {});
     } catch (err) {
       setError(err.message);
+      if (err.status && err.status < 500) {
+        sessionStorage.removeItem(storageKey);
+        setAttempt(null);
+      }
       await loadCart().catch(() => {});
     } finally {
       setBusy(false);
@@ -281,6 +296,17 @@ function CheckoutContent() {
       </div>
     );
   if (loading) return <State title="Đang kiểm tra giỏ hàng..." />;
+  if (attempt) return (
+    <div className="page-width shopping-page">
+      <State title="Kiểm tra yêu cầu đặt hàng trước đó" action={
+        <button className="button" disabled={busy} onClick={() => submit()}>
+          {busy ? 'Đang kiểm tra...' : 'Kiểm tra kết quả đặt hàng'}
+        </button>
+      }>
+        {error || 'Yêu cầu trước chưa có phản hồi xác nhận. Kiểm tra lại để nhận kết quả và tránh đặt trùng.'}
+      </State>
+    </div>
+  );
   if (
     !cart?.items?.length ||
     !summary ||
